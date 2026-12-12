@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     private PerformanceManager? _perf;
     private readonly ClientTracker _tracker = new();
     private readonly AudioMuter _audio = new();
+    private readonly RobloxLogWatcher _logs = new();
+    private DiscordNotifier? _discord;
     private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _presenceTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly Dictionary<long, List<DateTime>> _relaunches = new();
@@ -62,8 +64,21 @@ public partial class MainWindow : Window
         UpdateUi();
 
         _perf = new PerformanceManager(_settings);
+        _discord = new DiscordNotifier(_settings);
         _tracker.ClientStarted += OnClientStarted;
         _tracker.ClientExited += OnClientExited;
+        _logs.Disconnected += OnClientDisconnected;
+
+        // Recognise clients that were still open when Reprole was last closed.
+        var adopted = 0;
+        foreach (var saved in Storage.LoadClients())
+        {
+            var account = _accounts.FirstOrDefault(a => a.UserId == saved.UserId);
+            if (account != null && _tracker.Adopt(saved, account)) adopted++;
+        }
+        if (adopted > 0) ActivityLog.Add(ActivityKind.Info, $"Found {adopted} client(s) still open from last time.");
+        ActivityLog.Add(ActivityKind.Info, $"Reprole {UpdateChecker.CurrentVersion.ToString(3)} started.");
+
         _monitorTimer.Tick += (_, _) => MonitorClients();
         _monitorTimer.Start();
         MonitorClients();
@@ -82,6 +97,9 @@ public partial class MainWindow : Window
         _closing = true;
         _monitorTimer.Stop();
         _presenceTimer.Stop();
+        AccruePlaytime();
+        Storage.SaveClients(_tracker.Snapshot());
+        Save();
         // Put every client back to normal.
         _perf?.Dispose();
         _audio.Dispose();
@@ -111,6 +129,20 @@ public partial class MainWindow : Window
 
             try { UpdateMuting(processes); }
             catch (Exception) { /* no audio device, etc. */ }
+
+            try
+            {
+                if (_monitorTicks % 2 == 0)
+                    _logs.Tick(_tracker.Clients.Select(c => (c.Pid, c.StartTime)).ToList());
+            }
+            catch (Exception) { /* keep monitoring */ }
+
+            AccruePlaytime();
+            if (_monitorTicks % 60 == 0 && _tracker.Clients.Any())
+            {
+                Storage.SaveClients(_tracker.Snapshot());
+                Save();
+            }
         }
         finally
         {
@@ -147,35 +179,86 @@ public partial class MainWindow : Window
     private void OnClientStarted(TrackedClient client)
     {
         client.Account.Status = "Running";
+        client.Account.SessionStart ??= client.StartTime;
+        Storage.SaveClients(_tracker.Snapshot());
+    }
+
+    /// <summary>Counts time with a client open towards each account's playtime.</summary>
+    private void AccruePlaytime()
+    {
+        var now = DateTime.Now;
+        foreach (var c in _tracker.Clients)
+        {
+            var delta = now - c.LastAccrual;
+            if (delta > TimeSpan.Zero) c.Account.AddPlaytime(delta);
+            c.LastAccrual = now;
+        }
     }
 
     private async void OnClientExited(TrackedClient client, uint exitCode)
     {
         var account = client.Account;
+        var delta = DateTime.Now - client.LastAccrual;
+        if (delta > TimeSpan.Zero) account.AddPlaytime(delta);
+        if (_tracker.FindByAccount(account) == null) account.SessionStart = null;
+        Storage.SaveClients(_tracker.Snapshot());
+        Save();
+
         var crashed = !client.CloseRequested && exitCode != 0;
         account.Status = crashed ? "Crashed" : "Closed";
-        if (!crashed || _closing || !_settings.AutoRelaunchOnCrash || !_accounts.Contains(account)) return;
+        if (!crashed || _closing) return;
 
-        // At most 3 relaunches per account in 10 minutes, so a broken game can't loop forever.
+        ActivityLog.Add(ActivityKind.Crash, $"Client crashed (exit code 0x{exitCode:X}).", account);
+        if (!_settings.AutoRelaunchOnCrash || !_accounts.Contains(account)) return;
+        await RelaunchAsync(account, client.Target, "crashed");
+    }
+
+    private async void OnClientDisconnected(int pid, long placeId, string reason)
+    {
+        var client = _tracker.Clients.FirstOrDefault(c => c.Pid == pid);
+        if (client == null || _closing) return;
+        var account = client.Account;
+        account.Status = "Disconnected";
+        ActivityLog.Add(ActivityKind.Disconnect, reason, account);
+
+        if (!_settings.AutoRejoinOnDisconnect || !_accounts.Contains(account)) return;
+
+        // Rejoin the same game; private servers keep their original link.
+        var target = client.Target is { IsPrivateServer: true } || placeId <= 0
+            ? client.Target
+            : new JoinTarget { PlaceId = placeId };
+
+        ClientTracker.Close(client);
+        await RelaunchAsync(account, target, "was disconnected");
+    }
+
+    /// <summary>Reopens an account's client after a crash or disconnect (at most 3 times per 10 minutes).</summary>
+    private async Task RelaunchAsync(Account account, JoinTarget? target, string what)
+    {
         if (!_relaunches.TryGetValue(account.UserId, out var history))
             _relaunches[account.UserId] = history = new List<DateTime>();
         history.RemoveAll(t => DateTime.Now - t > TimeSpan.FromMinutes(10));
         if (history.Count >= 3)
         {
-            account.Status = "Crashed (not relaunched)";
-            SetStatus($"{account.Label} crashed 3 times in 10 minutes, so it won't be relaunched again for now.");
+            account.Status = "Stopped relaunching";
+            var msg = "Relaunched 3 times in 10 minutes, so Reprole has stopped relaunching this account for now.";
+            SetStatus($"{account.Label}: {msg}");
+            ActivityLog.Add(ActivityKind.Error, msg, account);
             return;
         }
         history.Add(DateTime.Now);
 
-        account.Status = "Crashed: relaunching…";
-        SetStatus($"{account.Label}'s client crashed. Relaunching in 5 seconds…");
+        account.Status = "Relaunching…";
+        SetStatus($"{account.Label} {what}. Relaunching in 5 seconds…");
         await Task.Delay(TimeSpan.FromSeconds(5));
 
         // Wait for any launch already in progress.
         for (var i = 0; i < 120 && _busy && !_closing; i++) await Task.Delay(1000);
         if (_closing || _busy) return;
-        await LaunchAsync(new List<Account> { account }, client.Target);
+
+        ActivityLog.Add(ActivityKind.Relaunch,
+            target == null ? $"Relaunched after it {what}." : $"Rejoining place {target.PlaceId} after it {what}.", account);
+        await LaunchAsync(new List<Account> { account }, target);
     }
 
     private void OnCloseClientClick(object sender, RoutedEventArgs e)
@@ -329,7 +412,15 @@ public partial class MainWindow : Window
 
     private async void OnListDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (AccountList.SelectedItem is Account) await LaunchAsync(SelectedAccounts(), target: null);
+        if (AccountList.SelectedItem is not Account account) return;
+        if (AccountList.SelectedItems.Count == 1 && account.Status == "Login expired")
+        {
+            if (MessageBox.Show(this, $"{account.Label}'s login has expired. Log in again now?", "Login expired",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                await ReloginAsync(account);
+            return;
+        }
+        await LaunchAsync(SelectedAccounts(), target: null);
     }
 
     private async void OnJoinClick(object sender, RoutedEventArgs e)
@@ -404,11 +495,17 @@ public partial class MainWindow : Window
                     _tracker.RegisterLaunch(account, trackerId, target);
                     account.LastLaunched = DateTime.Now;
                     account.Status = target == null ? "Launched" : "Joined game";
+                    ActivityLog.Add(ActivityKind.Launch,
+                        target == null ? "Launched Roblox." : $"Launched into place {target.PlaceId}" +
+                            (target.IsPrivateServer ? " (private server)." : target.JobId != null ? $" (server {target.JobId})." : "."),
+                        account);
                 }
                 catch (Exception ex)
                 {
                     failed++;
                     account.Status = ex is InvalidCookieException ? "Login expired" : "Failed";
+                    ActivityLog.Add(ex is InvalidCookieException ? ActivityKind.LoginExpired : ActivityKind.Error,
+                        $"Launch failed: {ex.Message}", account);
                     SetStatus($"{account.Label}: {ex.Message}");
                     continue;
                 }
@@ -471,36 +568,13 @@ public partial class MainWindow : Window
 
     private async Task AddAccountAsync(string rawCookie)
     {
-        var cookie = RobloxApi.NormalizeCookie(rawCookie);
         SetBusy(true);
         SetStatus("Checking account…");
         Account account;
         try
         {
-            var user = await RobloxApi.GetAuthenticatedUserAsync(cookie);
-            var existing = _accounts.FirstOrDefault(a => a.UserId == user.Id);
-            if (existing != null)
-            {
-                account = existing;
-                existing.Cookie = cookie;
-                existing.Username = user.Name;
-                existing.DisplayName = user.DisplayName;
-                existing.Status = "Login updated";
-                SetStatus($"Updated the login for {user.Name}.");
-            }
-            else
-            {
-                account = new Account
-                {
-                    UserId = user.Id,
-                    Username = user.Name,
-                    DisplayName = user.DisplayName,
-                    Cookie = cookie,
-                    Status = "Added"
-                };
-                _accounts.Add(account);
-                SetStatus($"Added {user.Name}.");
-            }
+            (account, var added) = await UpsertAccountAsync(rawCookie);
+            SetStatus(added ? $"Added {account.Username}." : $"Updated the login for {account.Username}.");
             Save();
         }
         catch (Exception ex)
@@ -517,6 +591,151 @@ public partial class MainWindow : Window
         AccountList.SelectedItem = account;
         AccountList.ScrollIntoView(account);
         await RefreshDetailsAsync(new List<Account> { account }, checkLogins: false);
+        account.Robux = await SafeRobuxAsync(account);
+    }
+
+    /// <summary>Checks a cookie and adds the account, or updates its login if it's already in the list.</summary>
+    private async Task<(Account Account, bool Added)> UpsertAccountAsync(string rawCookie)
+    {
+        var cookie = RobloxApi.NormalizeCookie(rawCookie);
+        var user = await RobloxApi.GetAuthenticatedUserAsync(cookie);
+        var existing = _accounts.FirstOrDefault(a => a.UserId == user.Id);
+        if (existing != null)
+        {
+            existing.Cookie = cookie;
+            existing.Username = user.Name;
+            existing.DisplayName = user.DisplayName;
+            existing.Status = "Login updated";
+            ActivityLog.Add(ActivityKind.Info, "Login updated.", existing);
+            return (existing, false);
+        }
+
+        var account = new Account
+        {
+            UserId = user.Id,
+            Username = user.Name,
+            DisplayName = user.DisplayName,
+            Cookie = cookie,
+            Status = "Added"
+        };
+        _accounts.Add(account);
+        ActivityLog.Add(ActivityKind.Info, "Account added.", account);
+        return (account, true);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"_\|WARNING:-DO-NOT-SHARE-THIS\.[^\s:;,""']+")]
+    private static partial System.Text.RegularExpressions.Regex CookieRegex();
+
+    private async void OnBulkImportClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import cookies from a text file",
+            Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        // Find every cookie in the file. Lines like "user:pass:cookie" work too.
+        var text = File.ReadAllText(dlg.FileName);
+        var cookies = CookieRegex().Matches(text).Select(m => m.Value).ToList();
+        if (cookies.Count == 0)
+        {
+            cookies = text.Split('\n')
+                .Select(l => RobloxApi.NormalizeCookie(l))
+                .Where(l => l.Length > 100 && !l.Contains(' '))
+                .ToList();
+        }
+        cookies = cookies.Distinct().ToList();
+
+        if (cookies.Count == 0)
+        {
+            MessageBox.Show(this, "No cookies were found in that file. Put one .ROBLOSECURITY cookie on each line.",
+                "Import cookies", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (MessageBox.Show(this, $"Found {cookies.Count} cookie(s). Check and add them?", "Import cookies",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        SetBusy(true);
+        int added = 0, updated = 0, failed = 0;
+        var changed = new List<Account>();
+        try
+        {
+            for (var i = 0; i < cookies.Count; i++)
+            {
+                SetStatus($"Importing {i + 1}/{cookies.Count}…");
+                try
+                {
+                    var (account, isNew) = await UpsertAccountAsync(cookies[i]);
+                    changed.Add(account);
+                    if (isNew) added++; else updated++;
+                }
+                catch (Exception)
+                {
+                    failed++;
+                }
+                await Task.Delay(400); // go easy on Roblox's rate limits
+            }
+            Save();
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+
+        var summary = $"Added {added}, updated {updated}" + (failed > 0 ? $", {failed} invalid or expired." : ".");
+        SetStatus($"Import finished: {summary}");
+        ActivityLog.Add(ActivityKind.Info, $"Bulk import: {summary}");
+        MessageBox.Show(this, summary, "Import cookies", MessageBoxButton.OK, MessageBoxImage.Information);
+        await RefreshDetailsAsync(changed, checkLogins: false);
+    }
+
+    private async void OnReloginClick(object sender, RoutedEventArgs e)
+    {
+        if (AccountList.SelectedItems.Count == 1 && AccountList.SelectedItem is Account account)
+            await ReloginAsync(account);
+    }
+
+    /// <summary>Opens the login window for an account whose login expired, and updates it.</summary>
+    private async Task ReloginAsync(Account account)
+    {
+        if (_busy) return;
+        var login = new LoginWindow(account.Username) { Owner = this };
+        if (login.ShowDialog() != true || login.Cookie == null) return;
+
+        SetBusy(true);
+        try
+        {
+            var cookie = RobloxApi.NormalizeCookie(login.Cookie);
+            var user = await RobloxApi.GetAuthenticatedUserAsync(cookie);
+            if (user.Id != account.UserId)
+            {
+                var r = MessageBox.Show(this,
+                    $"You logged in as {user.Name}, not {account.Username}.\n\nAdd {user.Name} as a separate account?",
+                    "Log in again", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (r == MessageBoxResult.Yes) await UpsertAccountAsync(cookie);
+            }
+            else
+            {
+                account.Cookie = cookie;
+                account.Username = user.Name;
+                account.DisplayName = user.DisplayName;
+                account.Status = "Logged in";
+                ActivityLog.Add(ActivityKind.Info, "Logged in again.", account);
+                SetStatus($"{account.Label} is logged in again.");
+            }
+            Save();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Log in again", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
         account.Robux = await SafeRobuxAsync(account);
     }
 
@@ -556,7 +775,12 @@ public partial class MainWindow : Window
             a.Status = "Logged in";
             a.Robux = await SafeRobuxAsync(a);
         }
-        catch (InvalidCookieException) { a.Status = "Login expired"; }
+        catch (InvalidCookieException)
+        {
+            if (a.Status != "Login expired")
+                ActivityLog.Add(ActivityKind.LoginExpired, "The saved login has expired. Right-click → Log in again.", a);
+            a.Status = "Login expired";
+        }
         catch (Exception) { a.Status = "Couldn't check"; }
     }
 
@@ -568,13 +792,10 @@ public partial class MainWindow : Window
 
     // ----- Managing accounts -----
 
-    private void OnRenameClick(object sender, RoutedEventArgs e)
+    private void OnEditClick(object sender, RoutedEventArgs e)
     {
         if (AccountList.SelectedItems.Count != 1 || AccountList.SelectedItem is not Account account) return;
-        var alias = InputDialog.Ask(this, "Set nickname",
-            $"Nickname for {account.Username} (leave empty to clear):", account.Alias);
-        if (alias == null) return;
-        account.Alias = alias.Trim();
+        if (new AccountEditWindow(account) { Owner = this }.ShowDialog() != true) return;
         Save();
         _view.Refresh();
     }
@@ -596,7 +817,11 @@ public partial class MainWindow : Window
         if (MessageBox.Show(this, $"Remove {names} from Reprole?\n\nThis doesn't delete the Roblox account.",
                 "Remove account", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
-        foreach (var a in selected) _accounts.Remove(a);
+        foreach (var a in selected)
+        {
+            _accounts.Remove(a);
+            ActivityLog.Add(ActivityKind.Info, "Account removed.", a);
+        }
         Save();
         SetStatus($"Removed {selected.Count} account(s).");
     }
@@ -645,6 +870,19 @@ public partial class MainWindow : Window
         SetStatus($"Closed {clients.Length} Roblox client(s).");
     }
 
+    private ActivityWindow? _activityWindow;
+
+    private void OnActivityClick(object sender, RoutedEventArgs e)
+    {
+        if (_activityWindow is { IsLoaded: true })
+        {
+            _activityWindow.Activate();
+            return;
+        }
+        _activityWindow = new ActivityWindow { Owner = this };
+        _activityWindow.Show();
+    }
+
     private async void OnSettingsClick(object sender, RoutedEventArgs e)
     {
         var dlg = new SettingsWindow(_settings, _accounts) { Owner = this };
@@ -652,6 +890,7 @@ public partial class MainWindow : Window
         {
             _perf?.Invalidate();
             _muteState = "";
+            ThemeManager.Apply(_settings.Theme);
             await RefreshPresenceAsync();
         }
         if (dlg.Imported.Count > 0)
@@ -670,10 +909,7 @@ public partial class MainWindow : Window
     {
         var q = SearchBox?.Text.Trim();
         if (string.IsNullOrEmpty(q) || item is not Account a) return true;
-        return a.Label.Contains(q, StringComparison.OrdinalIgnoreCase)
-               || a.Username.Contains(q, StringComparison.OrdinalIgnoreCase)
-               || a.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
-               || a.UserId.ToString().Contains(q);
+        return a.SearchText.Contains(q, StringComparison.OrdinalIgnoreCase);
     }
 
     // ----- Helpers -----
@@ -708,7 +944,7 @@ public partial class MainWindow : Window
         LaunchButton.Content = count > 1 ? $"▶  Launch {count} accounts" : "▶  Launch selected";
         JoinButton.IsEnabled = !_busy && count > 0;
         JoinButton.Content = count > 1 ? $"Join with {count} accounts" : "Join with selected";
-        RenameButton.IsEnabled = !_busy && count == 1;
+        EditButton.IsEnabled = !_busy && count == 1;
         VerifyButton.IsEnabled = !_busy && count > 0;
         RemoveButton.IsEnabled = !_busy && count > 0;
 

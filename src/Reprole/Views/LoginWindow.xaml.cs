@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
@@ -15,11 +16,16 @@ public partial class LoginWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _checking;
 
+    private readonly string? _username;
+
     public string? Cookie { get; private set; }
 
-    public LoginWindow()
+    /// <param name="username">Optional username to fill in on the login page.</param>
+    public LoginWindow(string? username = null)
     {
         InitializeComponent();
+        _username = username;
+        if (username != null) Title = $"Log in to Roblox as {username}";
         _timer.Tick += async (_, _) => await CheckForCookieAsync();
     }
 
@@ -40,8 +46,34 @@ public partial class LoginWindow : Window
             return;
         }
 
+        if (_username != null) Web.CoreWebView2.NavigationCompleted += async (_, _) => await FillUsernameAsync();
         Web.CoreWebView2.Navigate("https://www.roblox.com/login");
         _timer.Start();
+    }
+
+    /// <summary>Types the username into the login form (it's a React form, so an input event is needed).</summary>
+    private async Task FillUsernameAsync()
+    {
+        var name = JsonSerializer.Serialize(_username);
+        var script = """
+            (function (name) {
+              let tries = 0;
+              const fill = () => {
+                const input = document.querySelector('#login-username, input[name="username"]');
+                if (!input) { if (tries++ < 25) setTimeout(fill, 200); return; }
+                if (!input.value) {
+                  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                  setter.call(input, name);
+                  input.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                const password = document.querySelector('#login-password, input[type="password"]');
+                if (password) password.focus();
+              };
+              fill();
+            })(
+            """ + name + ");";
+        try { await Web.CoreWebView2.ExecuteScriptAsync(script); }
+        catch (Exception) { /* the page changed; the user can type it */ }
     }
 
     private async Task CheckForCookieAsync()

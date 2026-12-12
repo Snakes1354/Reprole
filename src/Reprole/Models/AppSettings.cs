@@ -42,6 +42,21 @@ public sealed class AppSettings
     /// <summary>Reopen a client for the same account and game if it crashes.</summary>
     public bool AutoRelaunchOnCrash { get; set; } = true;
 
+    /// <summary>Reopen a client in the same game when it gets disconnected (detected from Roblox's logs).</summary>
+    public bool AutoRejoinOnDisconnect { get; set; } = true;
+
+    // ----- Appearance -----
+
+    /// <summary>"System", "Light" or "Dark".</summary>
+    public string Theme { get; set; } = "System";
+
+    // ----- Discord -----
+
+    public string DiscordWebhookUrl { get; set; } = "";
+    public bool NotifyCrashes { get; set; } = true;
+    public bool NotifyDisconnects { get; set; } = true;
+    public bool NotifyExpiredLogins { get; set; } = true;
+
     // ----- Other -----
 
     /// <summary>Show each account's online status (refreshed every 30 seconds).</summary>

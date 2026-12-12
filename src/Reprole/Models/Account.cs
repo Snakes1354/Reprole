@@ -14,6 +14,9 @@ public sealed class Account : INotifyPropertyChanged
     private string _status = "";
     private string? _avatarUrl;
     private long? _robux;
+    private string _note = "";
+    private string _color = "";
+    private DateTime? _sessionStart;
     private int _presenceType = -1;
     private string _presenceText = "";
 
@@ -38,6 +41,81 @@ public sealed class Account : INotifyPropertyChanged
         set { _alias = value ?? ""; OnChanged(); OnChanged(nameof(Label)); }
     }
 
+    /// <summary>Free-text note set by the user.</summary>
+    public string Note
+    {
+        get => _note;
+        set { _note = value ?? ""; OnChanged(); OnChanged(nameof(HasNote)); }
+    }
+
+    [JsonIgnore]
+    public bool HasNote => !string.IsNullOrWhiteSpace(Note);
+
+    /// <summary>Colour tag as a hex colour ("#E5484D"), or empty for none.</summary>
+    public string Color
+    {
+        get => _color;
+        set { _color = value ?? ""; OnChanged(); OnChanged(nameof(HasColor)); }
+    }
+
+    [JsonIgnore]
+    public bool HasColor => !string.IsNullOrWhiteSpace(Color);
+
+    // ----- Playtime (time with a client open) -----
+
+    public double PlaytimeTotalSeconds { get; set; }
+    public double PlaytimeTodaySeconds { get; set; }
+    public DateTime PlaytimeDay { get; set; } = DateTime.Today;
+
+    /// <summary>When the current client was opened (not saved).</summary>
+    [JsonIgnore]
+    public DateTime? SessionStart
+    {
+        get => _sessionStart;
+        set { _sessionStart = value; RefreshPlaytime(); }
+    }
+
+    /// <summary>Adds time with a client open to today's and the overall total.</summary>
+    public void AddPlaytime(TimeSpan time)
+    {
+        if (PlaytimeDay != DateTime.Today)
+        {
+            PlaytimeDay = DateTime.Today;
+            PlaytimeTodaySeconds = 0;
+        }
+        PlaytimeTodaySeconds += time.TotalSeconds;
+        PlaytimeTotalSeconds += time.TotalSeconds;
+        RefreshPlaytime();
+    }
+
+    [JsonIgnore]
+    public string PlaytimeText
+    {
+        get
+        {
+            var today = PlaytimeDay == DateTime.Today ? PlaytimeTodaySeconds : 0;
+            var todayText = $"today {FormatDuration(TimeSpan.FromSeconds(today))}";
+            return SessionStart is { } start
+                ? $"▶ {FormatDuration(DateTime.Now - start)} · {todayText}"
+                : todayText;
+        }
+    }
+
+    [JsonIgnore]
+    public string PlaytimeTooltip =>
+        $"Current session: {(SessionStart is { } s ? FormatDuration(DateTime.Now - s) : "not running")}\n" +
+        $"Today: {FormatDuration(TimeSpan.FromSeconds(PlaytimeDay == DateTime.Today ? PlaytimeTodaySeconds : 0))}\n" +
+        $"Total: {FormatDuration(TimeSpan.FromSeconds(PlaytimeTotalSeconds))}";
+
+    public void RefreshPlaytime()
+    {
+        OnChanged(nameof(PlaytimeText));
+        OnChanged(nameof(PlaytimeTooltip));
+    }
+
+    private static string FormatDuration(TimeSpan t) =>
+        t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m";
+
     /// <summary>The .ROBLOSECURITY cookie. Stored encrypted on disk.</summary>
     public string Cookie { get; set; } = "";
 
@@ -53,6 +131,9 @@ public sealed class Account : INotifyPropertyChanged
     public string Label => !string.IsNullOrWhiteSpace(Alias) ? Alias
                          : !string.IsNullOrWhiteSpace(DisplayName) ? DisplayName
                          : Username;
+
+    [JsonIgnore]
+    public string SearchText => $"{Alias} {DisplayName} {Username} {UserId} {Note}";
 
     [JsonIgnore]
     public string LastLaunchedText => LastLaunched?.ToString("g") ?? "Never";

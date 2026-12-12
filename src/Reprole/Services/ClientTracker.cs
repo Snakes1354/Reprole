@@ -5,12 +5,21 @@ using Reprole.Models;
 
 namespace Reprole.Services;
 
+/// <summary>What's saved about a running client so it can be recognised after Reprole restarts.</summary>
+public sealed record SavedClient(int Pid, DateTime StartTime, long UserId, JoinTarget? Target, DateTime LastAccrual);
+
 /// <summary>A Roblox client that Reprole launched, and the account it belongs to.</summary>
 public sealed class TrackedClient : IDisposable
 {
     public required int Pid { get; init; }
     public required Account Account { get; init; }
     public JoinTarget? Target { get; init; }
+
+    /// <summary>When the process started (used to recognise it again after Reprole restarts).</summary>
+    public DateTime StartTime { get; init; }
+
+    /// <summary>Last time playtime was counted for this client.</summary>
+    public DateTime LastAccrual { get; set; } = DateTime.Now;
 
     /// <summary>Kept open so the exit code can be read after the process ends.</summary>
     public SafeProcessHandle? Handle { get; init; }
@@ -87,15 +96,7 @@ public sealed partial class ClientTracker : IDisposable
             if (match == null) { _unmatched.Add(p.Id); continue; }
 
             _pending.Remove(match);
-            var client = new TrackedClient
-            {
-                Pid = p.Id,
-                Account = match.Account,
-                Target = match.Target,
-                Handle = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION | Native.SYNCHRONIZE, false, p.Id)
-            };
-            _clients[p.Id] = client;
-            ClientStarted?.Invoke(client);
+            Add(p, match.Account, match.Target, DateTime.Now);
         }
 
         // Name each window after its account.
@@ -110,6 +111,49 @@ public sealed partial class ClientTracker : IDisposable
             }
         }
     }
+
+    private void Add(Process p, Account account, JoinTarget? target, DateTime lastAccrual)
+    {
+        DateTime start;
+        try { start = p.StartTime; } catch (Exception) { start = DateTime.Now; }
+        var client = new TrackedClient
+        {
+            Pid = p.Id,
+            Account = account,
+            Target = target,
+            StartTime = start,
+            LastAccrual = lastAccrual,
+            Handle = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION | Native.SYNCHRONIZE, false, p.Id)
+        };
+        _clients[p.Id] = client;
+        _unmatched.Remove(p.Id);
+        ClientStarted?.Invoke(client);
+    }
+
+    /// <summary>
+    /// Takes back a client saved before Reprole was closed, if that exact process is still running
+    /// (same process ID and start time). Returns true if it was found.
+    /// </summary>
+    public bool Adopt(SavedClient saved, Account account)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(saved.Pid);
+            if (!p.ProcessName.Equals(PerformanceManager.ProcessName, StringComparison.OrdinalIgnoreCase)) return false;
+            if (Math.Abs((p.StartTime - saved.StartTime).TotalSeconds) > 2) return false; // a different process reused the ID
+            if (_clients.ContainsKey(p.Id)) return true;
+            Add(p, account, saved.Target, saved.LastAccrual);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false; // not running any more
+        }
+    }
+
+    public List<SavedClient> Snapshot() => _clients.Values
+        .Select(c => new SavedClient(c.Pid, c.StartTime, c.Account.UserId, c.Target, c.LastAccrual))
+        .ToList();
 
     /// <summary>Puts the window titles back to "Roblox" (used when the option is turned off).</summary>
     public void ResetTitles()

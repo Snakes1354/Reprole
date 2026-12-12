@@ -1,0 +1,55 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Reprole.Models;
+
+namespace Reprole.Views;
+
+/// <summary>Edits an account's nickname, note and colour tag.</summary>
+public partial class AccountEditWindow : Window
+{
+    public static readonly (string Name, string Hex)[] Colors =
+    {
+        ("None", ""), ("Red", "#E5484D"), ("Orange", "#F97316"), ("Yellow", "#EAB308"),
+        ("Green", "#22C55E"), ("Blue", "#3B82F6"), ("Purple", "#A855F7"), ("Pink", "#EC4899")
+    };
+
+    private readonly Account _account;
+    private string _color;
+
+    public AccountEditWindow(Account account)
+    {
+        InitializeComponent();
+        _account = account;
+        _color = account.Color;
+        Header.Text = $"{account.DisplayName} (@{account.Username})";
+        AliasBox.Text = account.Alias;
+        NoteBox.Text = account.Note;
+
+        foreach (var (name, hex) in Colors)
+        {
+            var swatch = new RadioButton
+            {
+                GroupName = "Color",
+                Style = (Style)Resources["Swatch"],
+                ToolTip = name,
+                Background = hex == "" ? Brushes.Transparent : (Brush)new BrushConverter().ConvertFromString(hex)!,
+                Content = hex == "" ? "✕" : null,
+                IsChecked = string.Equals(hex, account.Color, StringComparison.OrdinalIgnoreCase)
+            };
+            var value = hex;
+            swatch.Checked += (_, _) => _color = value;
+            Swatches.Children.Add(swatch);
+        }
+
+        Loaded += (_, _) => { AliasBox.Focus(); AliasBox.SelectAll(); };
+    }
+
+    private void OnSaveClick(object sender, RoutedEventArgs e)
+    {
+        _account.Alias = AliasBox.Text.Trim();
+        _account.Note = NoteBox.Text.Trim();
+        _account.Color = _color;
+        DialogResult = true;
+    }
+}

@@ -9,6 +9,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         DispatcherUnhandledException += OnUnhandledException;
+
+        // Apply the saved theme before the first window opens, and theme every window's title bar.
+        ThemeManager.Apply(Storage.LoadSettings().Theme);
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((s, _) => ThemeManager.ApplyTitleBar((Window)s)));
+
         base.OnStartup(e);
     }
 
@@ -20,6 +26,7 @@ public partial class App : Application
 
     private static void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        ActivityLog.Add(ActivityKind.Error, $"Unexpected error: {e.Exception.Message}");
         MessageBox.Show(e.Exception.Message, "Reprole error", MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
     }

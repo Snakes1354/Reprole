@@ -20,6 +20,7 @@ public static class Storage
 
     private static string AccountsPath => Path.Combine(Folder, "accounts.dat");
     private static string SettingsPath => Path.Combine(Folder, "settings.json");
+    private static string ClientsPath => Path.Combine(Folder, "clients.json");
 
     public static List<Account> LoadAccounts()
     {
@@ -49,6 +50,24 @@ public static class Storage
 
     public static void SaveSettings(AppSettings settings) =>
         WriteAtomic(SettingsPath, JsonSerializer.SerializeToUtf8Bytes(settings, Json));
+
+    /// <summary>Clients that were running, so they can be recognised after a restart.</summary>
+    public static List<SavedClient> LoadClients()
+    {
+        try
+        {
+            if (File.Exists(ClientsPath))
+                return JsonSerializer.Deserialize<List<SavedClient>>(File.ReadAllText(ClientsPath), Json) ?? new();
+        }
+        catch (JsonException) { }
+        return new();
+    }
+
+    public static void SaveClients(List<SavedClient> clients)
+    {
+        try { WriteAtomic(ClientsPath, JsonSerializer.SerializeToUtf8Bytes(clients, Json)); }
+        catch (IOException) { }
+    }
 
     private static void WriteAtomic(string path, byte[] data)
     {

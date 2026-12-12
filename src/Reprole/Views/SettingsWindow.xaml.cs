@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Win32;
 using Reprole.Models;
 using Reprole.Services;
@@ -38,6 +39,45 @@ public partial class SettingsWindow : Window
         RelaunchBox.IsChecked = settings.AutoRelaunchOnCrash;
         PresenceBox.IsChecked = settings.ShowOnlineStatus;
         UpdatesBox.IsChecked = settings.CheckForUpdates;
+        RejoinBox.IsChecked = settings.AutoRejoinOnDisconnect;
+        WebhookBox.Text = settings.DiscordWebhookUrl;
+        NotifyCrashBox.IsChecked = settings.NotifyCrashes;
+        NotifyDisconnectBox.IsChecked = settings.NotifyDisconnects;
+        NotifyExpiredBox.IsChecked = settings.NotifyExpiredLogins;
+
+        _originalTheme = settings.Theme;
+        ThemeBox.SelectedItem = ThemeBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == settings.Theme) ?? ThemeBox.Items[0];
+        _loaded = true;
+    }
+
+    private readonly string _originalTheme;
+    private readonly bool _loaded;
+
+    private string SelectedTheme => (ThemeBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "System";
+
+    /// <summary>Previews the theme right away; Cancel puts the old one back.</summary>
+    private void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loaded) ThemeManager.Apply(SelectedTheme);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (DialogResult != true) ThemeManager.Apply(_originalTheme);
+        base.OnClosed(e);
+    }
+
+    private async void OnTestDiscordClick(object sender, RoutedEventArgs e)
+    {
+        TestButton.IsEnabled = false;
+        var error = await DiscordNotifier.SendTestAsync(WebhookBox.Text);
+        TestButton.IsEnabled = true;
+        if (error == null)
+            MessageBox.Show(this, "Test message sent. Check your Discord channel.", "Discord",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        else
+            MessageBox.Show(this, error, "Discord", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private void OnOptimizeClick(object sender, RoutedEventArgs e) =>
@@ -55,6 +95,14 @@ public partial class SettingsWindow : Window
 
     private void OnSaveClick(object sender, RoutedEventArgs e)
     {
+        var webhook = WebhookBox.Text.Trim();
+        if (webhook.Length > 0 && !DiscordNotifier.IsWebhookUrl(webhook))
+        {
+            MessageBox.Show(this, "That doesn't look like a Discord webhook link (https://discord.com/api/webhooks/...).",
+                "Discord", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         _settings.LaunchDelaySeconds = (int)DelaySlider.Value;
         _settings.CheckLoginsOnStartup = CheckOnStartup.IsChecked == true;
         _settings.OptimizeEnabled = OptimizeBox.IsChecked == true;
@@ -68,6 +116,13 @@ public partial class SettingsWindow : Window
         _settings.AutoRelaunchOnCrash = RelaunchBox.IsChecked == true;
         _settings.ShowOnlineStatus = PresenceBox.IsChecked == true;
         _settings.CheckForUpdates = UpdatesBox.IsChecked == true;
+        _settings.AutoRejoinOnDisconnect = RejoinBox.IsChecked == true;
+        _settings.NotifyCrashes = NotifyCrashBox.IsChecked == true;
+        _settings.NotifyDisconnects = NotifyDisconnectBox.IsChecked == true;
+        _settings.NotifyExpiredLogins = NotifyExpiredBox.IsChecked == true;
+        _settings.Theme = SelectedTheme;
+
+        _settings.DiscordWebhookUrl = webhook;
         Storage.SaveSettings(_settings);
         DialogResult = true;
     }

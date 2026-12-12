@@ -10,7 +10,10 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
 - **Window tools:** each Roblox window is named after its account, windows can be tiled in a grid, and clients you aren't using are muted.
-- **Auto-relaunch:** if a client crashes, Reprole reopens it in the same game.
+- **Auto-relaunch and auto-rejoin:** if a client crashes or gets disconnected, Reprole reopens it in the same game.
+- **Playtime:** see how long each account has been playing this session, today, and overall.
+- **Notes and colour tags:** label accounts so you can tell them apart at a glance.
+- **Dark mode**, an **activity log**, and **Discord notifications** for crashes, disconnects and expired logins.
 - **Online status:** see whether each account is offline, online, or in a game, and which one.
 - **Backups:** export your accounts to a password-protected file to move them to another PC.
 
@@ -47,13 +50,16 @@ When a new version comes out, Reprole shows a banner with a **Download** button.
 | Button | What it does |
 | --- | --- |
 | Add via cookie | Adds an account from a pasted `.ROBLOSECURITY` cookie. |
-| Set nickname | Gives an account a name of your choice in the list. |
+| Import cookies from file | Adds many accounts at once from a text file with one cookie per line (`user:pass:cookie` lines work too). |
+| Edit details | Sets an account's nickname, note and colour tag. Notes are shown under the name and are searchable. |
 | Check login | Checks that the saved logins still work. |
 | Remove | Removes an account from Reprole (the Roblox account itself is not deleted). |
 | Close all Roblox | Closes every running Roblox client. |
-| Settings | Set the wait between launches, turn the startup login check on or off, and export or import backups. |
+| Activity log | Shows what happened and when: launches, crashes, disconnects, relaunches, expired logins and errors. Also saved to `%APPDATA%\Reprole\activity.log`. |
+| Settings | Choose light or dark theme, set the wait between launches, turn the startup login check on or off, and export or import backups. |
 
-Right-click an account for more: copy username, open profile, move up or down.
+Right-click an account for more: **Log in again** (when its login has expired), copy username, open profile, move up or down.
+Double-clicking an account whose login has expired offers to log in again. The username is filled in for you.
 
 ### Roblox windows
 
@@ -62,11 +68,26 @@ Right-click an account for more: copy username, open profile, move up or down.
 - **Arrange in grid** tiles all Roblox windows to fill your screen. **Arrange small** makes each one 640×400 and tiles them from the top-left.
 - **Mute background clients:** while two or more clients are running, only the one you last clicked plays sound.
 - **Auto-relaunch:** if a client crashes, Reprole reopens it for the same account in the same game after 5 seconds.
-  It doesn't relaunch clients you close yourself, and it relaunches each account at most 3 times every 10 minutes.
-  Being disconnected from a server (error 277, etc.) isn't a crash, because the client stays open.
+  It doesn't relaunch clients you close yourself.
+- **Auto-rejoin:** if a client gets disconnected or kicked (error 277, 279, etc.), Reprole closes it and joins the same game again.
+  Disconnects are detected by reading Roblox's log files in `%LOCALAPPDATA%\Roblox\logs`. Leaving a game yourself or teleporting doesn't count.
+- Each account is relaunched at most 3 times every 10 minutes, so a broken game can't loop forever.
 - Right-click an account and choose **Close this account's client** to close just that one.
 
-Each option can be turned off in **Settings**. These only work for clients launched from the current Reprole session.
+Each option can be turned off in **Settings**. These work for clients launched from Reprole. If you close and reopen Reprole,
+it recognises clients that are still open and keeps tracking them.
+
+### Playtime
+
+The **Playtime** column shows the current session (▶) and today's total. Hover over it to see the overall total.
+Playtime counts time with a client open from Reprole.
+
+### Discord notifications
+
+In **Settings → Discord notifications**, paste a webhook link from your Discord server
+(channel settings → **Integrations** → **Webhooks** → **Copy Webhook URL**) and click **Send test**.
+Reprole then posts a message when a client crashes or is relaunched, gets disconnected, or a saved login expires.
+Each type can be turned on or off. Messages include the account's name but never its login.
 
 ### Online status
 
