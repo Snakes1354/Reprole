@@ -11,6 +11,26 @@ public sealed class AppSettings
     /// <summary>Check every saved login (and load Robux) when Reprole starts.</summary>
     public bool CheckLoginsOnStartup { get; set; } = true;
 
+    // ----- Performance -----
+
+    /// <summary>Turn down Roblox clients you aren't using (only while 2+ clients are running).</summary>
+    public bool OptimizeEnabled { get; set; } = true;
+
+    /// <summary>Give background clients below-normal CPU priority.</summary>
+    public bool LowerBackgroundPriority { get; set; } = true;
+
+    /// <summary>Put background clients in Windows efficiency mode (EcoQoS).</summary>
+    public bool BackgroundEfficiencyMode { get; set; } = true;
+
+    /// <summary>Free unused memory from background clients every minute.</summary>
+    public bool TrimBackgroundMemory { get; set; } = true;
+
+    /// <summary>Hard CPU limit for each background client, in % of the whole CPU. 0 = no limit.</summary>
+    public int BackgroundCpuLimitPercent { get; set; } = 0;
+
+    /// <summary>Give the client you're using above-normal priority.</summary>
+    public bool BoostActiveClient { get; set; } = true;
+
     /// <summary>Games joined recently, newest first.</summary>
     public List<RecentPlace> RecentPlaces { get; set; } = new();
 }

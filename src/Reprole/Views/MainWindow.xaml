@@ -3,13 +3,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Reprole" Width="980" Height="640" MinWidth="800" MinHeight="480"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13"
-        Loaded="OnLoaded">
+        Loaded="OnLoaded" Closed="OnClosed">
     <DockPanel>
         <!-- Header -->
         <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Border}"
                 BorderThickness="0,0,0,1" Padding="18,12">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <TextBlock x:Name="PerfText" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
+                               Margin="0,0,20,0" ToolTip="Running Roblox clients and the memory they use"/>
                     <Ellipse x:Name="MultiDot" Width="10" Height="10" Fill="Gray" Margin="0,0,8,0"/>
                     <CheckBox x:Name="MultiToggle" Content="Multi-instance" VerticalAlignment="Center"
                               Click="OnMultiToggleClick"/>

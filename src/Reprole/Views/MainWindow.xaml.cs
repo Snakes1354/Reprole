@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Reprole.Models;
 using Reprole.Services;
 
@@ -18,6 +19,8 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Account> _accounts = new();
     private readonly ICollectionView _view;
     private AppSettings _settings = new();
+    private PerformanceManager? _perf;
+    private readonly DispatcherTimer _perfTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _busy;
 
     public MainWindow()
@@ -49,7 +52,37 @@ public partial class MainWindow : Window
         if (_settings.MultiInstanceEnabled) SetMultiInstance(true, quiet: true);
         UpdateUi();
 
+        _perf = new PerformanceManager(_settings);
+        _perfTimer.Tick += (_, _) => UpdatePerformance();
+        _perfTimer.Start();
+        UpdatePerformance();
+
         await RefreshDetailsAsync(_accounts.ToList(), checkLogins: _settings.CheckLoginsOnStartup);
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _perfTimer.Stop();
+        _perf?.Dispose(); // put every client back to normal
+    }
+
+    // ----- Performance -----
+
+    private void UpdatePerformance()
+    {
+        if (_perf == null) return;
+        try { _perf.Tick(); }
+        catch (Exception) { return; } // never let monitoring interrupt the app
+
+        if (_perf.ClientCount == 0)
+        {
+            PerfText.Text = "No clients running";
+            return;
+        }
+        var gb = _perf.TotalMemoryBytes / 1024d / 1024 / 1024;
+        var text = $"{_perf.ClientCount} client{(_perf.ClientCount == 1 ? "" : "s")} · {gb:0.0} GB RAM";
+        if (_perf.ThrottledCount > 0) text += $" · {_perf.ThrottledCount} turned down";
+        PerfText.Text = text;
     }
 
     // ----- Multi-instance -----
@@ -401,7 +434,7 @@ public partial class MainWindow : Window
     private async void OnSettingsClick(object sender, RoutedEventArgs e)
     {
         var dlg = new SettingsWindow(_settings, _accounts) { Owner = this };
-        dlg.ShowDialog();
+        if (dlg.ShowDialog() == true) _perf?.Invalidate();
         if (dlg.Imported.Count > 0)
             await RefreshDetailsAsync(dlg.Imported, checkLogins: true);
     }

@@ -8,6 +8,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Join a game:** send the selected accounts into a game, a specific server, or a private server.
 - **Avatars and Robux:** see each account's avatar and Robux balance. Logins are checked when Reprole starts.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
+- **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
 - **Backups:** export your accounts to a password-protected file to move them to another PC.
 
 ## Download
@@ -50,6 +51,29 @@ Windows SmartScreen may warn you because the app isn't signed. Click **More info
 | Settings | Set the wait between launches, turn the startup login check on or off, and export or import backups. |
 
 Right-click an account for more: copy username, open profile, move up or down.
+
+### Reducing lag
+
+Every Roblox client is a full copy of the game, so running several uses a lot of CPU and RAM.
+While two or more clients are running, Reprole turns down the ones you aren't using. The window
+you last clicked runs at full speed. The header shows how many clients are running, how much RAM they use,
+and how many are turned down.
+
+It uses standard Windows settings only (the same ones Task Manager can change). Roblox itself isn't modified.
+You can change the options in **Settings → Performance**:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| Lower their CPU priority | On | Background clients get CPU time only after the client you're using. |
+| Windows efficiency mode | On | Windows runs background clients on power-saving settings. |
+| Free up their memory | On | Every minute, frees memory that background clients aren't using. |
+| Higher priority for the client I'm using | On | Gives your active client priority over other apps. |
+| CPU limit for each | Off | A hard cap on each background client's CPU use. This is the strongest option; try 10–20 % on slower PCs. |
+
+When Reprole closes, every client goes back to normal settings.
+
+For even less lag, in each background client open Roblox's in-game **Settings** and lower
+**Graphics Quality** and **Maximum Frame Rate**.
 
 ### Moving to another PC
 

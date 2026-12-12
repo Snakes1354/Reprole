@@ -23,6 +23,23 @@ public partial class SettingsWindow : Window
         DelaySlider.Value = Math.Clamp(settings.LaunchDelaySeconds, 1, 30);
         CheckOnStartup.IsChecked = settings.CheckLoginsOnStartup;
         OnDelayChanged(this, null!);
+
+        OptimizeBox.IsChecked = settings.OptimizeEnabled;
+        LowPriorityBox.IsChecked = settings.LowerBackgroundPriority;
+        EfficiencyBox.IsChecked = settings.BackgroundEfficiencyMode;
+        TrimBox.IsChecked = settings.TrimBackgroundMemory;
+        BoostBox.IsChecked = settings.BoostActiveClient;
+        CpuSlider.Value = Math.Clamp(settings.BackgroundCpuLimitPercent, 0, 50);
+        OnCpuChanged(this, null!);
+        OnOptimizeClick(this, null!);
+    }
+
+    private void OnOptimizeClick(object sender, RoutedEventArgs e) =>
+        OptimizeOptions.IsEnabled = OptimizeBox.IsChecked == true;
+
+    private void OnCpuChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (CpuLabel != null) CpuLabel.Text = CpuSlider.Value == 0 ? "Off" : $"{(int)CpuSlider.Value} %";
     }
 
     private void OnDelayChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -34,6 +51,12 @@ public partial class SettingsWindow : Window
     {
         _settings.LaunchDelaySeconds = (int)DelaySlider.Value;
         _settings.CheckLoginsOnStartup = CheckOnStartup.IsChecked == true;
+        _settings.OptimizeEnabled = OptimizeBox.IsChecked == true;
+        _settings.LowerBackgroundPriority = LowPriorityBox.IsChecked == true;
+        _settings.BackgroundEfficiencyMode = EfficiencyBox.IsChecked == true;
+        _settings.TrimBackgroundMemory = TrimBox.IsChecked == true;
+        _settings.BoostActiveClient = BoostBox.IsChecked == true;
+        _settings.BackgroundCpuLimitPercent = (int)CpuSlider.Value;
         Storage.SaveSettings(_settings);
         DialogResult = true;
     }
