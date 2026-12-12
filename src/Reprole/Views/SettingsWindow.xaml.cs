@@ -1,0 +1,129 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Windows;
+using Microsoft.Win32;
+using Reprole.Models;
+using Reprole.Services;
+
+namespace Reprole.Views;
+
+public partial class SettingsWindow : Window
+{
+    private readonly AppSettings _settings;
+    private readonly ObservableCollection<Account> _accounts;
+
+    /// <summary>Accounts added or updated by an import.</summary>
+    public List<Account> Imported { get; } = new();
+
+    public SettingsWindow(AppSettings settings, ObservableCollection<Account> accounts)
+    {
+        InitializeComponent();
+        _settings = settings;
+        _accounts = accounts;
+        DelaySlider.Value = Math.Clamp(settings.LaunchDelaySeconds, 1, 30);
+        CheckOnStartup.IsChecked = settings.CheckLoginsOnStartup;
+        OnDelayChanged(this, null!);
+    }
+
+    private void OnDelayChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (DelayLabel != null) DelayLabel.Text = $"{(int)DelaySlider.Value} s";
+    }
+
+    private void OnSaveClick(object sender, RoutedEventArgs e)
+    {
+        _settings.LaunchDelaySeconds = (int)DelaySlider.Value;
+        _settings.CheckLoginsOnStartup = CheckOnStartup.IsChecked == true;
+        Storage.SaveSettings(_settings);
+        DialogResult = true;
+    }
+
+    private void OnExportClick(object sender, RoutedEventArgs e)
+    {
+        if (_accounts.Count == 0)
+        {
+            MessageBox.Show(this, "There are no accounts to export.", "Export backup");
+            return;
+        }
+
+        var password = InputDialog.Ask(this, "Export backup",
+            "Choose a password for the backup. You'll need it to import the backup. If you forget it, the backup can't be opened.",
+            isPassword: true);
+        if (string.IsNullOrEmpty(password)) return;
+        if (password.Length < 8)
+        {
+            MessageBox.Show(this, "Use a password of at least 8 characters.", "Export backup");
+            return;
+        }
+        if (InputDialog.Ask(this, "Export backup", "Type the password again:", isPassword: true) != password)
+        {
+            MessageBox.Show(this, "The passwords didn't match.", "Export backup");
+            return;
+        }
+
+        var dlg = new SaveFileDialog
+        {
+            Title = "Export backup",
+            FileName = $"Reprole backup {DateTime.Now:yyyy-MM-dd}.reprole",
+            Filter = "Reprole backup (*.reprole)|*.reprole"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        Backup.Export(dlg.FileName, _accounts, password);
+        MessageBox.Show(this,
+            $"Exported {_accounts.Count} account(s).\n\nThe backup contains your logins. Keep it somewhere safe.",
+            "Export backup", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void OnImportClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Import backup",
+            Filter = "Reprole backup (*.reprole)|*.reprole|All files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        var password = InputDialog.Ask(this, "Import backup", "Enter the backup's password:", isPassword: true);
+        if (password == null) return;
+
+        List<Account> accounts;
+        try
+        {
+            accounts = Backup.Import(dlg.FileName, password);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or FormatException or IOException)
+        {
+            MessageBox.Show(this, ex.Message, "Import backup", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        int added = 0, updated = 0;
+        foreach (var a in accounts)
+        {
+            var existing = _accounts.FirstOrDefault(x => x.UserId == a.UserId);
+            if (existing != null)
+            {
+                existing.Cookie = a.Cookie;
+                if (string.IsNullOrWhiteSpace(existing.Alias)) existing.Alias = a.Alias;
+                Imported.Add(existing);
+                updated++;
+            }
+            else
+            {
+                _accounts.Add(a);
+                Imported.Add(a);
+                added++;
+            }
+        }
+        Storage.SaveAccounts(_accounts);
+        MessageBox.Show(this, $"Added {added} account(s) and updated {updated}.", "Import backup",
+            MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void OnOpenFolderClick(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(Storage.Folder);
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Storage.Folder}\"") { UseShellExecute = true });
+    }
+}

@@ -1,7 +1,8 @@
 using System.Net;
-using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Reprole.Services;
 
@@ -15,7 +16,7 @@ public sealed class InvalidCookieException : Exception
     public InvalidCookieException() : base("The login cookie is invalid or has expired. Add the account again.") { }
 }
 
-/// <summary>The few Roblox web endpoints Reprole needs.</summary>
+/// <summary>The Roblox web endpoints Reprole uses.</summary>
 public static class RobloxApi
 {
     private static readonly HttpClient Http = new(new HttpClientHandler { UseCookies = false })
@@ -34,13 +35,45 @@ public static class RobloxApi
         return c.Trim();
     }
 
-    private static HttpRequestMessage NewRequest(HttpMethod method, string url, string cookie)
+    private static HttpRequestMessage NewRequest(HttpMethod method, string url, string? cookie)
     {
         var req = new HttpRequestMessage(method, url);
-        req.Headers.Add("Cookie", $".ROBLOSECURITY={cookie}");
+        if (cookie != null) req.Headers.Add("Cookie", $".ROBLOSECURITY={cookie}");
         req.Headers.Referrer = new Uri("https://www.roblox.com/");
-        req.Headers.UserAgent.ParseAdd("Reprole/1.0");
+        req.Headers.UserAgent.ParseAdd("Reprole/1.1");
         return req;
+    }
+
+    /// <summary>
+    /// Sends a POST that needs a CSRF token. Roblox first answers 403 with an
+    /// x-csrf-token header; the request is then repeated with that token.
+    /// </summary>
+    private static async Task<HttpResponseMessage> PostWithCsrfAsync(
+        string url, string cookie, object body, Action<HttpRequestMessage>? configure = null)
+    {
+        string? csrf = null;
+        for (var attempt = 0; ; attempt++)
+        {
+            var req = NewRequest(HttpMethod.Post, url, cookie);
+            configure?.Invoke(req);
+            if (csrf != null) req.Headers.Add("x-csrf-token", csrf);
+            req.Content = JsonContent.Create(body);
+
+            var res = await Http.SendAsync(req);
+            if (res.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                res.Dispose();
+                throw new InvalidCookieException();
+            }
+            if (attempt == 0 && res.StatusCode == HttpStatusCode.Forbidden &&
+                res.Headers.TryGetValues("x-csrf-token", out var tokens))
+            {
+                csrf = tokens.First();
+                res.Dispose();
+                continue;
+            }
+            return res;
+        }
     }
 
     /// <summary>Returns the user the cookie belongs to.</summary>
@@ -54,37 +87,133 @@ public static class RobloxApi
                ?? throw new InvalidOperationException("Roblox returned an empty response.");
     }
 
-    /// <summary>
-    /// Gets a one-time authentication ticket, which the Roblox client exchanges for a session.
-    /// Roblox first answers 403 with an x-csrf-token header; the request is then repeated with it.
-    /// </summary>
+    /// <summary>Gets a one-time ticket that the Roblox client exchanges for a session.</summary>
     public static async Task<string> GetAuthTicketAsync(string cookie)
     {
-        string? csrf = null;
-        for (var attempt = 0; attempt < 2; attempt++)
+        using var res = await PostWithCsrfAsync(
+            "https://auth.roblox.com/v1/authentication-ticket", cookie, new { },
+            r => r.Headers.Add("RBXAuthenticationNegotiation", "1"));
+        res.EnsureSuccessStatusCode();
+        if (res.Headers.TryGetValues("rbx-authentication-ticket", out var tickets))
+            return tickets.First();
+        throw new InvalidOperationException("Roblox did not return an authentication ticket.");
+    }
+
+    /// <summary>The account's Robux balance.</summary>
+    public static async Task<long?> GetRobuxAsync(long userId, string cookie)
+    {
+        using var req = NewRequest(HttpMethod.Get, $"https://economy.roblox.com/v1/users/{userId}/currency", cookie);
+        using var res = await Http.SendAsync(req);
+        if (!res.IsSuccessStatusCode) return null;
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        return doc.RootElement.TryGetProperty("robux", out var r) ? r.GetInt64() : null;
+    }
+
+    /// <summary>Headshot image URLs, keyed by user ID.</summary>
+    public static async Task<Dictionary<long, string>> GetAvatarUrlsAsync(IEnumerable<long> userIds)
+    {
+        var result = new Dictionary<long, string>();
+        foreach (var batch in userIds.Distinct().Chunk(100))
         {
-            using var req = NewRequest(HttpMethod.Post, "https://auth.roblox.com/v1/authentication-ticket", cookie);
-            req.Headers.Add("RBXAuthenticationNegotiation", "1");
-            if (csrf != null) req.Headers.Add("x-csrf-token", csrf);
-            req.Content = JsonContent.Create(new { });
-
+            var url = "https://thumbnails.roblox.com/v1/users/avatar-headshot" +
+                      $"?userIds={string.Join(',', batch)}&size=48x48&format=Png&isCircular=false";
+            using var req = NewRequest(HttpMethod.Get, url, null);
             using var res = await Http.SendAsync(req);
-
-            if (res.StatusCode == HttpStatusCode.Unauthorized) throw new InvalidCookieException();
-
-            if (res.StatusCode == HttpStatusCode.Forbidden &&
-                res.Headers.TryGetValues("x-csrf-token", out var tokens))
+            if (!res.IsSuccessStatusCode) continue;
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+            foreach (var item in doc.RootElement.GetProperty("data").EnumerateArray())
             {
-                csrf = tokens.First();
-                continue;
+                if (item.TryGetProperty("imageUrl", out var img) && img.ValueKind == JsonValueKind.String)
+                    result[item.GetProperty("targetId").GetInt64()] = img.GetString()!;
             }
-
-            res.EnsureSuccessStatusCode();
-            if (res.Headers.TryGetValues("rbx-authentication-ticket", out var tickets))
-                return tickets.First();
-
-            throw new InvalidOperationException("Roblox did not return an authentication ticket.");
         }
-        throw new InvalidOperationException("Could not get a CSRF token from Roblox.");
+        return result;
+    }
+
+    /// <summary>The name of the game a place belongs to, or null if it can't be found.</summary>
+    public static async Task<string?> GetPlaceNameAsync(long placeId)
+    {
+        try
+        {
+            using var req1 = NewRequest(HttpMethod.Get, $"https://apis.roblox.com/universes/v1/places/{placeId}/universe", null);
+            using var res1 = await Http.SendAsync(req1);
+            if (!res1.IsSuccessStatusCode) return null;
+            using var u = JsonDocument.Parse(await res1.Content.ReadAsStringAsync());
+            if (!u.RootElement.TryGetProperty("universeId", out var uid) || uid.ValueKind != JsonValueKind.Number)
+                return null;
+
+            using var req2 = NewRequest(HttpMethod.Get, $"https://games.roblox.com/v1/games?universeIds={uid.GetInt64()}", null);
+            using var res2 = await Http.SendAsync(req2);
+            if (!res2.IsSuccessStatusCode) return null;
+            using var g = JsonDocument.Parse(await res2.Content.ReadAsStringAsync());
+            var data = g.RootElement.GetProperty("data");
+            return data.GetArrayLength() > 0 ? data[0].GetProperty("name").GetString() : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException or KeyNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Fills in what a join target needs before launching: resolves roblox.com/share links,
+    /// and looks up the access code for a private server link.
+    /// </summary>
+    public static async Task ResolveJoinTargetAsync(JoinTarget target, string cookie)
+    {
+        if (!string.IsNullOrEmpty(target.ShareCode))
+        {
+            using var res = await PostWithCsrfAsync(
+                "https://apis.roblox.com/sharelinks/v1/resolve-link", cookie,
+                new { linkId = target.ShareCode, linkType = target.ShareType ?? "Server" });
+            if (!res.IsSuccessStatusCode)
+                throw new InvalidOperationException("Roblox couldn't open that share link. It may have expired.");
+
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+            var root = doc.RootElement;
+            if (root.TryGetProperty("privateServerInviteData", out var ps) && ps.ValueKind == JsonValueKind.Object)
+            {
+                if (ps.TryGetProperty("status", out var st) && st.GetString() is { } s && s != "Valid")
+                    throw new InvalidOperationException($"That private server link isn't valid ({s}).");
+                target.PlaceId = ps.GetProperty("placeId").GetInt64();
+                target.LinkCode = ps.GetProperty("linkCode").GetString();
+            }
+            else if (root.TryGetProperty("experienceDetailsInviteData", out var ex) && ex.ValueKind == JsonValueKind.Object)
+            {
+                target.PlaceId = ex.GetProperty("placeId").GetInt64();
+            }
+            else
+            {
+                throw new InvalidOperationException("That share link doesn't point to a game or server.");
+            }
+            target.ShareCode = null;
+        }
+
+        if (target.LinkCode != null && target.AccessCode == null)
+            target.AccessCode = await GetPrivateServerAccessCodeAsync(target.PlaceId, target.LinkCode, cookie);
+    }
+
+    private static readonly Regex AccessCodeRegex = new(
+        @"joinPrivateGame\(\s*\d+\s*,\s*'([0-9a-fA-F\-]{36})'", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The private server's access code, read from the game page the link opens.
+    /// Returns null if it can't be found; Roblox can often still join with the link code alone.
+    /// </summary>
+    private static async Task<string?> GetPrivateServerAccessCodeAsync(long placeId, string linkCode, string cookie)
+    {
+        try
+        {
+            var url = $"https://www.roblox.com/games/{placeId}/?privateServerLinkCode={Uri.EscapeDataString(linkCode)}";
+            using var req = NewRequest(HttpMethod.Get, url, cookie);
+            using var res = await Http.SendAsync(req);
+            if (!res.IsSuccessStatusCode) return null;
+            var match = AccessCodeRegex.Match(await res.Content.ReadAsStringAsync());
+            return match.Success ? match.Groups[1].Value : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
     }
 }

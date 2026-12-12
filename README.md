@@ -5,6 +5,10 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Multi-instance:** open as many Roblox clients as you like at the same time.
 - **Account manager:** save your accounts and launch any of them in one click, without logging in again.
 - **Add via Roblox login:** log in through the normal Roblox login page inside Reprole. You don't need to copy cookies.
+- **Join a game:** send the selected accounts into a game, a specific server, or a private server.
+- **Avatars and Robux:** see each account's avatar and Robux balance. Logins are checked when Reprole starts.
+- **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
+- **Backups:** export your accounts to a password-protected file to move them to another PC.
 
 ## Download
 
@@ -21,9 +25,20 @@ Windows SmartScreen may warn you because the app isn't signed. Click **More info
    Repeat this for each account. Each login uses its own private browser session, so adding one account doesn't log out another.
 3. Select one or more accounts (Ctrl/Shift-click) and click **Launch**, or double-click an account.
    When you launch several accounts, Reprole waits a few seconds between each client.
-4. Keep Reprole open while you play. Multi-instance only works while Reprole is running.
+4. To go straight into a game, paste a Place ID or game link into the **Game** box at the bottom,
+   select the accounts, and click **Join with selected**. Games you've joined appear in the box's drop-down list.
+5. Keep Reprole open while you play. Multi-instance only works while Reprole is running.
 
-Other buttons:
+### What the Game box accepts
+
+| You paste | It joins |
+| --- | --- |
+| `606849621` or `https://www.roblox.com/games/606849621/...` | Any server of that game |
+| A game link, plus a **Server ID** (JobId) in the box beside it | That exact server |
+| `https://www.roblox.com/games/...?privateServerLinkCode=...` | That private server |
+| `https://www.roblox.com/share?code=...&type=Server` | The private server the share link points to |
+
+### Other buttons
 
 | Button | What it does |
 | --- | --- |
@@ -32,6 +47,15 @@ Other buttons:
 | Check login | Checks that the saved logins still work. |
 | Remove | Removes an account from Reprole (the Roblox account itself is not deleted). |
 | Close all Roblox | Closes every running Roblox client. |
+| Settings | Set the wait between launches, turn the startup login check on or off, and export or import backups. |
+
+Right-click an account for more: copy username, open profile, move up or down.
+
+### Moving to another PC
+
+Saved accounts can only be opened on the PC that saved them. To move them, open **Settings → Export backup**,
+choose a password, and copy the `.reprole` file to the other PC. There, open **Settings → Import backup**.
+The backup is encrypted with AES-256, and only that password opens it.
 
 ## How it works
 
@@ -41,7 +65,7 @@ Other buttons:
 
 ## Security
 
-A `.ROBLOSECURITY` cookie gives full access to an account. Never share it or your `accounts.dat` file.
+A `.ROBLOSECURITY` cookie gives full access to an account. Never share it, your `accounts.dat` file, or a `.reprole` backup.
 If you think a cookie has leaked, log out of all sessions on roblox.com (**Settings → Security → Log out of all other sessions**). That makes every saved cookie stop working.
 
 ## Building from source

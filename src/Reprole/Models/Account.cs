@@ -12,6 +12,8 @@ public sealed class Account : INotifyPropertyChanged
     private string _displayName = "";
     private DateTime? _lastLaunched;
     private string _status = "";
+    private string? _avatarUrl;
+    private long? _robux;
 
     public long UserId { get; set; }
 
@@ -60,6 +62,25 @@ public sealed class Account : INotifyPropertyChanged
         get => _status;
         set { _status = value; OnChanged(); }
     }
+
+    /// <summary>Headshot image URL (loaded at startup, not saved).</summary>
+    [JsonIgnore]
+    public string? AvatarUrl
+    {
+        get => _avatarUrl;
+        set { _avatarUrl = value; OnChanged(); }
+    }
+
+    /// <summary>Robux balance (loaded when the login is checked, not saved).</summary>
+    [JsonIgnore]
+    public long? Robux
+    {
+        get => _robux;
+        set { _robux = value; OnChanged(); OnChanged(nameof(RobuxText)); }
+    }
+
+    [JsonIgnore]
+    public string RobuxText => Robux?.ToString("N0") ?? "—";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

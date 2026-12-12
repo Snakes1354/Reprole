@@ -6,18 +6,29 @@ namespace Reprole.Services;
 
 public static class RobloxLauncher
 {
-    /// <summary>Opens a Roblox client logged in as the given account.</summary>
-    public static async Task LaunchAsync(Account account)
+    /// <summary>
+    /// Opens a Roblox client logged in as the given account: to the Roblox home screen,
+    /// or straight into a game when a target is given.
+    /// </summary>
+    public static async Task LaunchAsync(Account account, JoinTarget? target = null)
     {
         var ticket = await RobloxApi.GetAuthTicketAsync(account.Cookie);
         var launchTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var trackerId = Random.Shared.NextInt64(100_000_000_000, 999_999_999_999);
 
-        var uri = "roblox-player:1+launchmode:app" +
-                  $"+gameinfo:{ticket}" +
-                  $"+launchtime:{launchTime}" +
-                  $"+browsertrackerid:{trackerId}" +
-                  "+robloxLocale:en_us+gameLocale:en_us";
+        var parts = new List<string>
+        {
+            "roblox-player:1",
+            target == null ? "launchmode:app" : "launchmode:play",
+            $"gameinfo:{ticket}",
+            $"launchtime:{launchTime}",
+        };
+        if (target != null)
+            parts.Add("placelauncherurl:" + Uri.EscapeDataString(target.PlaceLauncherUrl(trackerId)));
+        parts.Add($"browsertrackerid:{trackerId}");
+        parts.Add("robloxLocale:en_us");
+        parts.Add("gameLocale:en_us");
+        var uri = string.Join("+", parts);
 
         var player = FindPlayerExe();
         var psi = player != null
