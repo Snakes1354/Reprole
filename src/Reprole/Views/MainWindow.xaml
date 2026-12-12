@@ -132,6 +132,8 @@
                         <ContextMenu>
                             <MenuItem Header="Launch" Click="OnLaunchClick" FontWeight="SemiBold"/>
                             <MenuItem Header="Join the game below" Click="OnJoinClick"/>
+                            <MenuItem Header="Use this account's server" Click="OnUseServerClick"
+                                      ToolTip="Fills in the Game and Server ID boxes with the server this account is in, so you can send other accounts there"/>
                             <Separator/>
                             <MenuItem Header="Set nickname…" Click="OnRenameClick"/>
                             <MenuItem Header="Copy username" Click="OnCopyUsernameClick"/>

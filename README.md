@@ -42,6 +42,10 @@ When a new version comes out, Reprole shows a banner with a **Download** button.
 | `https://www.roblox.com/games/...?privateServerLinkCode=...` | That private server |
 | `https://www.roblox.com/share?code=...&type=Server` | The private server the share link points to |
 
+**Send accounts to the same server as another one:** right-click an account that's in a game and choose
+**Use this account's server**. Reprole fills in the Game and Server ID boxes with that server, so you can select
+other accounts and click **Join with selected**. This needs Online status turned on.
+
 ### Other buttons
 
 | Button | What it does |

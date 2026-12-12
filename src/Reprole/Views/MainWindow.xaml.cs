@@ -178,6 +178,37 @@ public partial class MainWindow : Window
         await LaunchAsync(new List<Account> { account }, client.Target);
     }
 
+    /// <summary>
+    /// Puts the server an account is playing in into the Game and Server ID boxes,
+    /// so other accounts can be sent to the same server with "Join with selected".
+    /// </summary>
+    private async void OnUseServerClick(object sender, RoutedEventArgs e)
+    {
+        if (AccountList.SelectedItems.Count != 1 || AccountList.SelectedItem is not Account a) return;
+
+        if (a.CurrentPlaceId == null)
+        {
+            // The status may be up to 30 seconds old, so ask once more before giving up.
+            SetStatus($"Checking where {a.Label} is…");
+            await RefreshPresenceAsync();
+        }
+        if (a.CurrentPlaceId is not { } placeId)
+        {
+            MessageBox.Show(this,
+                $"{a.Label} isn't in a game right now, or Roblox isn't sharing which game it's in.\n\n" +
+                "Make sure Online status is on in Settings and the account is in a game, then try again.",
+                "Use this account's server", MessageBoxButton.OK, MessageBoxImage.Information);
+            SetStatus("Ready");
+            return;
+        }
+
+        GameBox.Text = placeId.ToString();
+        JobIdBox.Text = a.CurrentGameId ?? "";
+        SetStatus(a.CurrentGameId != null
+            ? $"Copied {a.Label}'s server. Select other accounts and click Join with selected to put them in the same server."
+            : $"Copied {a.Label}'s game, but Roblox didn't share the exact server, so Join will pick any server.");
+    }
+
     private void OnCloseClientClick(object sender, RoutedEventArgs e)
     {
         var closed = 0;
@@ -249,7 +280,11 @@ public partial class MainWindow : Window
     {
         if (!_settings.ShowOnlineStatus)
         {
-            foreach (var a in _accounts) { a.PresenceType = -1; a.PresenceText = ""; }
+            foreach (var a in _accounts)
+            {
+                a.PresenceType = -1; a.PresenceText = "";
+                a.CurrentPlaceId = null; a.CurrentGameId = null;
+            }
             return;
         }
 
@@ -260,6 +295,8 @@ public partial class MainWindow : Window
                 var presence = await RobloxApi.GetPresenceAsync(a.UserId, a.Cookie);
                 if (presence is not { } p) return;
                 a.PresenceType = p.Type;
+                a.CurrentPlaceId = p.Type == 2 ? p.PlaceId : null;
+                a.CurrentGameId = p.Type == 2 ? p.GameId : null;
                 a.PresenceText = p.Type switch
                 {
                     0 => "Offline",

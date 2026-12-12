@@ -108,7 +108,13 @@ public static class RobloxApi
     /// The account's own online status, read with its own login so the game it's in is visible.
     /// Type: 0 offline, 1 online, 2 in game, 3 in Studio, 4 invisible.
     /// </summary>
-    public static async Task<(int Type, string? Location)?> GetPresenceAsync(long userId, string cookie)
+    public sealed record Presence(int Type, string? Location, long? PlaceId, string? GameId);
+
+    /// <summary>
+    /// Online status of one account, asked with that account's own login so Roblox
+    /// also returns which server it is in (PlaceId and GameId / JobId) when it's in a game.
+    /// </summary>
+    public static async Task<Presence?> GetPresenceAsync(long userId, string cookie)
     {
         using var res = await PostWithCsrfAsync("https://presence.roblox.com/v1/presence/users", cookie,
             new { userIds = new[] { userId } });
@@ -119,7 +125,12 @@ public static class RobloxApi
             var type = p.GetProperty("userPresenceType").GetInt32();
             var location = p.TryGetProperty("lastLocation", out var l) && l.ValueKind == JsonValueKind.String
                 ? l.GetString() : null;
-            return (type, string.IsNullOrWhiteSpace(location) ? null : location);
+            long? placeId = p.TryGetProperty("placeId", out var pl) && pl.ValueKind == JsonValueKind.Number
+                ? pl.GetInt64() : null;
+            var gameId = p.TryGetProperty("gameId", out var g) && g.ValueKind == JsonValueKind.String
+                ? g.GetString() : null;
+            return new Presence(type, string.IsNullOrWhiteSpace(location) ? null : location,
+                placeId is > 0 ? placeId : null, string.IsNullOrWhiteSpace(gameId) ? null : gameId);
         }
         return null;
     }

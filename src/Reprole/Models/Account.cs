@@ -99,6 +99,14 @@ public sealed class Account : INotifyPropertyChanged
         set { _presenceText = value; OnChanged(); }
     }
 
+    /// <summary>Place the account is playing, when it's in a game (not saved).</summary>
+    [JsonIgnore]
+    public long? CurrentPlaceId { get; set; }
+
+    /// <summary>Server (JobId) the account is in, when Roblox shares it (not saved).</summary>
+    [JsonIgnore]
+    public string? CurrentGameId { get; set; }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void OnChanged([CallerMemberName] string? name = null) =>
