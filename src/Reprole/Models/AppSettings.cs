@@ -31,6 +31,25 @@ public sealed class AppSettings
     /// <summary>Give the client you're using above-normal priority.</summary>
     public bool BoostActiveClient { get; set; } = true;
 
+    // ----- Clients -----
+
+    /// <summary>Rename each Roblox window to "{account} - Roblox".</summary>
+    public bool NameClientWindows { get; set; } = true;
+
+    /// <summary>Mute every client except the one you're using (while 2+ are running).</summary>
+    public bool MuteBackgroundClients { get; set; } = true;
+
+    /// <summary>Reopen a client for the same account and game if it crashes.</summary>
+    public bool AutoRelaunchOnCrash { get; set; } = true;
+
+    // ----- Other -----
+
+    /// <summary>Show each account's online status (refreshed every 30 seconds).</summary>
+    public bool ShowOnlineStatus { get; set; } = true;
+
+    /// <summary>Check GitHub for a newer version of Reprole on startup.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
     /// <summary>Games joined recently, newest first.</summary>
     public List<RecentPlace> RecentPlaces { get; set; } = new();
 }

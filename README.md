@@ -9,15 +9,18 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Avatars and Robux:** see each account's avatar and Robux balance. Logins are checked when Reprole starts.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
+- **Window tools:** each Roblox window is named after its account, windows can be tiled in a grid, and clients you aren't using are muted.
+- **Auto-relaunch:** if a client crashes, Reprole reopens it in the same game.
+- **Online status:** see whether each account is offline, online, or in a game, and which one.
 - **Backups:** export your accounts to a password-protected file to move them to another PC.
 
 ## Download
 
-1. Open the **Actions** tab of this repository and pick the latest successful **Build** run.
-2. Under **Artifacts**, download **Reprole-win-x64** and unzip it.
-3. Run `Reprole.exe`. You don't need to install .NET.
+1. Go to the [latest release](https://github.com/snakes1354/reprole/releases/latest).
+2. Download **Reprole.exe** and run it. You don't need to install anything else.
 
 Windows SmartScreen may warn you because the app isn't signed. Click **More info → Run anyway**.
+When a new version comes out, Reprole shows a banner with a **Download** button.
 
 ## How to use it
 
@@ -52,6 +55,24 @@ Windows SmartScreen may warn you because the app isn't signed. Click **More info
 
 Right-click an account for more: copy username, open profile, move up or down.
 
+### Roblox windows
+
+- **Window names:** every Roblox window launched from Reprole is titled with its account name (for example `MainAlt - Roblox`),
+  so you can tell them apart in the taskbar and with Alt+Tab.
+- **Arrange in grid** tiles all Roblox windows to fill your screen. **Arrange small** makes each one 640×400 and tiles them from the top-left.
+- **Mute background clients:** while two or more clients are running, only the one you last clicked plays sound.
+- **Auto-relaunch:** if a client crashes, Reprole reopens it for the same account in the same game after 5 seconds.
+  It doesn't relaunch clients you close yourself, and it relaunches each account at most 3 times every 10 minutes.
+  Being disconnected from a server (error 277, etc.) isn't a crash, because the client stays open.
+- Right-click an account and choose **Close this account's client** to close just that one.
+
+Each option can be turned off in **Settings**. These only work for clients launched from the current Reprole session.
+
+### Online status
+
+The **Online** column shows each account's status, refreshed every 30 seconds:
+blue = online, green = in a game (with the game's name), orange = in Roblox Studio, grey = offline.
+
 ### Reducing lag
 
 Every Roblox client is a full copy of the game, so running several uses a lot of CPU and RAM.
@@ -70,7 +91,7 @@ You can change the options in **Settings → Performance**:
 | Higher priority for the client I'm using | On | Gives your active client priority over other apps. |
 | CPU limit for each | Off | A hard cap on each background client's CPU use. This is the strongest option; try 10–20 % on slower PCs. |
 
-When Reprole closes, every client goes back to normal settings.
+When Reprole closes, every client goes back to normal settings and any muted clients are unmuted.
 
 For even less lag, in each background client open Roblox's in-game **Settings** and lower
 **Graphics Quality** and **Maximum Frame Rate**.

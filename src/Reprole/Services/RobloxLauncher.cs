@@ -10,7 +10,8 @@ public static class RobloxLauncher
     /// Opens a Roblox client logged in as the given account: to the Roblox home screen,
     /// or straight into a game when a target is given.
     /// </summary>
-    public static async Task LaunchAsync(Account account, JoinTarget? target = null)
+    /// <returns>The launch's browser tracker ID, used to recognise the new client process.</returns>
+    public static async Task<long> LaunchAsync(Account account, JoinTarget? target = null)
     {
         var ticket = await RobloxApi.GetAuthTicketAsync(account.Cookie);
         var launchTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -38,6 +39,7 @@ public static class RobloxLauncher
         try
         {
             Process.Start(psi);
+            return trackerId;
         }
         catch (System.ComponentModel.Win32Exception)
         {

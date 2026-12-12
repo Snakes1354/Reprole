@@ -14,6 +14,8 @@ public sealed class Account : INotifyPropertyChanged
     private string _status = "";
     private string? _avatarUrl;
     private long? _robux;
+    private int _presenceType = -1;
+    private string _presenceText = "";
 
     public long UserId { get; set; }
 
@@ -81,6 +83,21 @@ public sealed class Account : INotifyPropertyChanged
 
     [JsonIgnore]
     public string RobuxText => Robux?.ToString("N0") ?? "—";
+
+    /// <summary>-1 unknown, 0 offline, 1 online, 2 in game, 3 in Studio, 4 invisible (not saved).</summary>
+    [JsonIgnore]
+    public int PresenceType
+    {
+        get => _presenceType;
+        set { _presenceType = value; OnChanged(); }
+    }
+
+    [JsonIgnore]
+    public string PresenceText
+    {
+        get => _presenceText;
+        set { _presenceText = value; OnChanged(); }
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

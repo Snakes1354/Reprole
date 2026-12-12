@@ -39,6 +39,17 @@
                        Text="Strongest option. A hard cap as a share of your whole CPU. Try 10–20 % on slower PCs. Too low and background clients can freeze."/>
         </StackPanel>
 
+        <TextBlock Text="ROBLOX WINDOWS" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"/>
+        <CheckBox x:Name="NameWindowsBox" Content="Name each Roblox window after its account" Margin="0,0,0,6"/>
+        <CheckBox x:Name="MuteBox" Content="Mute the clients I'm not using" Margin="0,0,0,6"/>
+        <CheckBox x:Name="RelaunchBox" Content="Relaunch a client automatically if it crashes" Margin="0,0,0,4"/>
+        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="20,0,0,16"
+                   Text="Reopens the same account in the same game. Closing a client yourself won't relaunch it. At most 3 relaunches per account every 10 minutes."/>
+
+        <TextBlock Text="OTHER" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"/>
+        <CheckBox x:Name="PresenceBox" Content="Show each account's online status" Margin="0,0,0,6"/>
+        <CheckBox x:Name="UpdatesBox" Content="Tell me when a new version of Reprole is out" Margin="0,0,0,16"/>
+
         <TextBlock Text="BACKUP" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"/>
         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,8"
                    Text="Saved accounts only open on this PC. Export a password-protected backup to move them to another PC, then import it there."/>

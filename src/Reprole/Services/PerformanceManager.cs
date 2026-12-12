@@ -15,7 +15,7 @@ namespace Reprole.Services;
 /// </summary>
 public sealed class PerformanceManager : IDisposable
 {
-    private const string ProcessName = "RobloxPlayerBeta";
+    public const string ProcessName = "RobloxPlayerBeta";
     private static readonly TimeSpan TrimInterval = TimeSpan.FromSeconds(60);
 
     private readonly AppSettings _settings;
@@ -27,63 +27,58 @@ public sealed class PerformanceManager : IDisposable
     public long TotalMemoryBytes { get; private set; }
     public int ThrottledCount { get; private set; }
 
+    /// <summary>The Roblox client you last clicked on (0 if none).</summary>
+    public int ActivePid => _activePid;
+
     public PerformanceManager(AppSettings settings) => _settings = settings;
 
     /// <summary>Call after the performance settings change, so they are applied again.</summary>
     public void Invalidate() => _dirty = true;
 
-    /// <summary>Call about once a second.</summary>
-    public void Tick()
+    /// <summary>Call about once a second with the running Roblox processes.</summary>
+    public void Tick(Process[] processes)
     {
-        var processes = Process.GetProcessesByName(ProcessName);
-        try
+        var foregroundPid = GetForegroundPid();
+        if (processes.Any(p => p.Id == foregroundPid)) _activePid = foregroundPid;
+        if (processes.All(p => p.Id != _activePid)) _activePid = 0;
+
+        var optimize = _settings.OptimizeEnabled && processes.Length >= 2;
+        long memory = 0;
+        var throttled = 0;
+        var alive = new HashSet<int>();
+
+        foreach (var p in processes)
         {
-            var foregroundPid = GetForegroundPid();
-            if (processes.Any(p => p.Id == foregroundPid)) _activePid = foregroundPid;
-            if (processes.All(p => p.Id != _activePid)) _activePid = 0;
+            alive.Add(p.Id);
+            if (!_clients.TryGetValue(p.Id, out var state))
+                _clients[p.Id] = state = new ClientState(p.Id);
 
-            var optimize = _settings.OptimizeEnabled && processes.Length >= 2;
-            long memory = 0;
-            var throttled = 0;
-            var alive = new HashSet<int>();
+            var mode = !_settings.OptimizeEnabled ? Mode.Default
+                     : !optimize || p.Id == _activePid ? Mode.Active
+                     : Mode.Background;
+            if (mode == Mode.Background) throttled++;
 
-            foreach (var p in processes)
+            if (_dirty || state.Mode != mode) Apply(state, mode);
+
+            if (mode == Mode.Background && _settings.TrimBackgroundMemory &&
+                DateTime.UtcNow - state.LastTrim > TrimInterval)
             {
-                alive.Add(p.Id);
-                if (!_clients.TryGetValue(p.Id, out var state))
-                    _clients[p.Id] = state = new ClientState(p.Id);
-
-                var mode = !_settings.OptimizeEnabled ? Mode.Default
-                         : !optimize || p.Id == _activePid ? Mode.Active
-                         : Mode.Background;
-                if (mode == Mode.Background) throttled++;
-
-                if (_dirty || state.Mode != mode) Apply(state, mode);
-
-                if (mode == Mode.Background && _settings.TrimBackgroundMemory &&
-                    DateTime.UtcNow - state.LastTrim > TrimInterval)
-                {
-                    Trim(state);
-                }
-
-                try { memory += p.WorkingSet64; } catch (InvalidOperationException) { }
+                Trim(state);
             }
 
-            foreach (var pid in _clients.Keys.Where(pid => !alive.Contains(pid)).ToList())
-            {
-                _clients[pid].Dispose();
-                _clients.Remove(pid);
-            }
+            try { memory += p.WorkingSet64; } catch (InvalidOperationException) { }
+        }
 
-            _dirty = false;
-            ClientCount = processes.Length;
-            TotalMemoryBytes = memory;
-            ThrottledCount = throttled;
-        }
-        finally
+        foreach (var pid in _clients.Keys.Where(pid => !alive.Contains(pid)).ToList())
         {
-            foreach (var p in processes) p.Dispose();
+            _clients[pid].Dispose();
+            _clients.Remove(pid);
         }
+
+        _dirty = false;
+        ClientCount = processes.Length;
+        TotalMemoryBytes = memory;
+        ThrottledCount = throttled;
     }
 
     /// <summary>Puts every client back to normal (used when Reprole closes).</summary>

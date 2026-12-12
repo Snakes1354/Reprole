@@ -1,7 +1,7 @@
 <Window x:Class="Reprole.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Reprole" Width="980" Height="640" MinWidth="800" MinHeight="480"
+        Title="Reprole" Width="1120" Height="700" MinWidth="860" MinHeight="480"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13"
         Loaded="OnLoaded" Closed="OnClosed">
     <DockPanel>
@@ -21,6 +21,18 @@
                     <TextBlock Text="Run several Roblox accounts at the same time"
                                Foreground="{StaticResource Muted}"/>
                 </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Update banner -->
+        <Border x:Name="UpdateBanner" DockPanel.Dock="Top" Background="#FFF6DB" BorderBrush="#F0D98C"
+                BorderThickness="0,0,0,1" Padding="18,8" Visibility="Collapsed">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Dismiss" Margin="8,0,0,0" Padding="10,4"
+                        Click="OnDismissUpdateClick"/>
+                <Button DockPanel.Dock="Right" Content="Download" Style="{StaticResource PrimaryButton}" Margin="0"
+                        Padding="10,4" Click="OnDownloadUpdateClick"/>
+                <TextBlock x:Name="UpdateText" VerticalAlignment="Center" TextWrapping="Wrap"/>
             </DockPanel>
         </Border>
 
@@ -78,8 +90,13 @@
                     <Button x:Name="RenameButton" Content="✎  Set nickname" Click="OnRenameClick"/>
                     <Button x:Name="VerifyButton" Content="↻  Check login" Click="OnVerifyClick"/>
                     <Button x:Name="RemoveButton" Content="✕  Remove" Click="OnRemoveClick"/>
-                    <TextBlock Text="ROBLOX" Foreground="{StaticResource Muted}" FontSize="11" Margin="2,10,0,6"/>
+                    <TextBlock Text="WINDOWS" Foreground="{StaticResource Muted}" FontSize="11" Margin="2,10,0,6"/>
+                    <Button Content="▦  Arrange in grid" Click="OnArrangeGridClick"
+                            ToolTip="Tile every Roblox window to fill your screen"/>
+                    <Button Content="▫  Arrange small" Click="OnArrangeSmallClick"
+                            ToolTip="Make every Roblox window small and tile them from the top-left"/>
                     <Button Content="■  Close all Roblox" Click="OnCloseAllClick"/>
+                    <TextBlock Text="APP" Foreground="{StaticResource Muted}" FontSize="11" Margin="2,10,0,6"/>
                     <Button Content="⚙  Settings" Click="OnSettingsClick"/>
                 </StackPanel>
             </ScrollViewer>
@@ -120,6 +137,7 @@
                             <MenuItem Header="Copy username" Click="OnCopyUsernameClick"/>
                             <MenuItem Header="Open profile" Click="OnOpenProfileClick"/>
                             <MenuItem Header="Check login" Click="OnVerifyClick"/>
+                            <MenuItem Header="Close this account's client" Click="OnCloseClientClick"/>
                             <Separator/>
                             <MenuItem Header="Move up" Click="OnMoveUpClick"/>
                             <MenuItem Header="Move down" Click="OnMoveDownClick"/>
@@ -147,9 +165,40 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="Username" Width="140" DisplayMemberBinding="{Binding Username}"/>
+                            <GridViewColumn Header="Online" Width="170">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" ToolTip="{Binding PresenceText}">
+                                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Fill" Value="#C5CCD6"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding PresenceType}" Value="1">
+                                                                <Setter Property="Fill" Value="#3B82F6"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding PresenceType}" Value="2">
+                                                                <Setter Property="Fill" Value="#22C55E"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding PresenceType}" Value="3">
+                                                                <Setter Property="Fill" Value="#F59E0B"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding PresenceType}" Value="-1">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                            <TextBlock Text="{Binding PresenceText}" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Header="Username" Width="130" DisplayMemberBinding="{Binding Username}"/>
                             <GridViewColumn Header="Robux" Width="80" DisplayMemberBinding="{Binding RobuxText}"/>
-                            <GridViewColumn Header="Last launched" Width="130" DisplayMemberBinding="{Binding LastLaunchedText}"/>
+                            <GridViewColumn Header="Last launched" Width="120" DisplayMemberBinding="{Binding LastLaunchedText}"/>
                             <GridViewColumn Header="Status" Width="130" DisplayMemberBinding="{Binding Status}"/>
                         </GridView>
                     </ListView.View>

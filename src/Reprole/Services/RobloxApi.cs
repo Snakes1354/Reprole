@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -23,6 +24,9 @@ public static class RobloxApi
     {
         Timeout = TimeSpan.FromSeconds(20)
     };
+
+    /// <summary>Last CSRF token per cookie, so most POSTs need only one request.</summary>
+    private static readonly ConcurrentDictionary<string, string> CsrfTokens = new();
 
     /// <summary>Accepts a raw cookie value, or a pasted ".ROBLOSECURITY=..." string.</summary>
     public static string NormalizeCookie(string input)
@@ -51,7 +55,7 @@ public static class RobloxApi
     private static async Task<HttpResponseMessage> PostWithCsrfAsync(
         string url, string cookie, object body, Action<HttpRequestMessage>? configure = null)
     {
-        string? csrf = null;
+        CsrfTokens.TryGetValue(cookie, out var csrf);
         for (var attempt = 0; ; attempt++)
         {
             var req = NewRequest(HttpMethod.Post, url, cookie);
@@ -69,6 +73,7 @@ public static class RobloxApi
                 res.Headers.TryGetValues("x-csrf-token", out var tokens))
             {
                 csrf = tokens.First();
+                CsrfTokens[cookie] = csrf;
                 res.Dispose();
                 continue;
             }
@@ -97,6 +102,26 @@ public static class RobloxApi
         if (res.Headers.TryGetValues("rbx-authentication-ticket", out var tickets))
             return tickets.First();
         throw new InvalidOperationException("Roblox did not return an authentication ticket.");
+    }
+
+    /// <summary>
+    /// The account's own online status, read with its own login so the game it's in is visible.
+    /// Type: 0 offline, 1 online, 2 in game, 3 in Studio, 4 invisible.
+    /// </summary>
+    public static async Task<(int Type, string? Location)?> GetPresenceAsync(long userId, string cookie)
+    {
+        using var res = await PostWithCsrfAsync("https://presence.roblox.com/v1/presence/users", cookie,
+            new { userIds = new[] { userId } });
+        if (!res.IsSuccessStatusCode) return null;
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        foreach (var p in doc.RootElement.GetProperty("userPresences").EnumerateArray())
+        {
+            var type = p.GetProperty("userPresenceType").GetInt32();
+            var location = p.TryGetProperty("lastLocation", out var l) && l.ValueKind == JsonValueKind.String
+                ? l.GetString() : null;
+            return (type, string.IsNullOrWhiteSpace(location) ? null : location);
+        }
+        return null;
     }
 
     /// <summary>The account's Robux balance.</summary>

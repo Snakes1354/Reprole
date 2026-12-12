@@ -20,7 +20,16 @@ public partial class MainWindow : Window
     private readonly ICollectionView _view;
     private AppSettings _settings = new();
     private PerformanceManager? _perf;
-    private readonly DispatcherTimer _perfTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly ClientTracker _tracker = new();
+    private readonly AudioMuter _audio = new();
+    private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _presenceTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    private readonly Dictionary<long, List<DateTime>> _relaunches = new();
+    private string _muteState = "";
+    private int _monitorTicks;
+    private bool _titlesNamed;
+    private bool _closing;
+    private UpdateInfo? _update;
     private bool _busy;
 
     public MainWindow()
@@ -53,26 +62,60 @@ public partial class MainWindow : Window
         UpdateUi();
 
         _perf = new PerformanceManager(_settings);
-        _perfTimer.Tick += (_, _) => UpdatePerformance();
-        _perfTimer.Start();
-        UpdatePerformance();
+        _tracker.ClientStarted += OnClientStarted;
+        _tracker.ClientExited += OnClientExited;
+        _monitorTimer.Tick += (_, _) => MonitorClients();
+        _monitorTimer.Start();
+        MonitorClients();
+
+        _presenceTimer.Tick += async (_, _) => await RefreshPresenceAsync();
+        _presenceTimer.Start();
+
+        if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync();
 
         await RefreshDetailsAsync(_accounts.ToList(), checkLogins: _settings.CheckLoginsOnStartup);
+        await RefreshPresenceAsync();
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        _perfTimer.Stop();
-        _perf?.Dispose(); // put every client back to normal
+        _closing = true;
+        _monitorTimer.Stop();
+        _presenceTimer.Stop();
+        // Put every client back to normal.
+        _perf?.Dispose();
+        _audio.Dispose();
+        _tracker.Dispose();
     }
 
-    // ----- Performance -----
+    // ----- Client monitoring (performance, names, sound, crashes) -----
 
-    private void UpdatePerformance()
+    private void MonitorClients()
     {
         if (_perf == null) return;
-        try { _perf.Tick(); }
-        catch (Exception) { return; } // never let monitoring interrupt the app
+        var processes = Process.GetProcessesByName(PerformanceManager.ProcessName);
+        try
+        {
+            _monitorTicks++;
+
+            try
+            {
+                _tracker.Tick(processes, _settings.NameClientWindows);
+                if (_settings.NameClientWindows) _titlesNamed = true;
+                else if (_titlesNamed) { _tracker.ResetTitles(); _titlesNamed = false; }
+            }
+            catch (Exception) { /* keep monitoring */ }
+
+            try { _perf.Tick(processes); }
+            catch (Exception) { /* keep monitoring */ }
+
+            try { UpdateMuting(processes); }
+            catch (Exception) { /* no audio device, etc. */ }
+        }
+        finally
+        {
+            foreach (var p in processes) p.Dispose();
+        }
 
         if (_perf.ClientCount == 0)
         {
@@ -84,6 +127,168 @@ public partial class MainWindow : Window
         if (_perf.ThrottledCount > 0) text += $" · {_perf.ThrottledCount} turned down";
         PerfText.Text = text;
     }
+
+    private void UpdateMuting(Process[] processes)
+    {
+        var pids = processes.Select(p => p.Id).ToList();
+        var mute = _settings.MuteBackgroundClients && pids.Count >= 2 && _perf!.ActivePid != 0
+            ? pids.Where(pid => pid != _perf.ActivePid).ToList()
+            : new List<int>();
+
+        // Apply when something changed, and every few seconds to catch clients that just started playing sound.
+        var state = string.Join(",", pids.OrderBy(x => x)) + "|" + string.Join(",", mute.OrderBy(x => x));
+        if (state == _muteState && _monitorTicks % 3 != 0) return;
+        _muteState = state;
+
+        if (mute.Count == 0) _audio.RestoreAll();
+        else _audio.Apply(pids, mute);
+    }
+
+    private void OnClientStarted(TrackedClient client)
+    {
+        client.Account.Status = "Running";
+    }
+
+    private async void OnClientExited(TrackedClient client, uint exitCode)
+    {
+        var account = client.Account;
+        var crashed = !client.CloseRequested && exitCode != 0;
+        account.Status = crashed ? "Crashed" : "Closed";
+        if (!crashed || _closing || !_settings.AutoRelaunchOnCrash || !_accounts.Contains(account)) return;
+
+        // At most 3 relaunches per account in 10 minutes, so a broken game can't loop forever.
+        if (!_relaunches.TryGetValue(account.UserId, out var history))
+            _relaunches[account.UserId] = history = new List<DateTime>();
+        history.RemoveAll(t => DateTime.Now - t > TimeSpan.FromMinutes(10));
+        if (history.Count >= 3)
+        {
+            account.Status = "Crashed (not relaunched)";
+            SetStatus($"{account.Label} crashed 3 times in 10 minutes, so it won't be relaunched again for now.");
+            return;
+        }
+        history.Add(DateTime.Now);
+
+        account.Status = "Crashed: relaunching…";
+        SetStatus($"{account.Label}'s client crashed. Relaunching in 5 seconds…");
+        await Task.Delay(TimeSpan.FromSeconds(5));
+
+        // Wait for any launch already in progress.
+        for (var i = 0; i < 120 && _busy && !_closing; i++) await Task.Delay(1000);
+        if (_closing || _busy) return;
+        await LaunchAsync(new List<Account> { account }, client.Target);
+    }
+
+    private void OnCloseClientClick(object sender, RoutedEventArgs e)
+    {
+        var closed = 0;
+        foreach (var a in SelectedAccounts())
+        {
+            var client = _tracker.FindByAccount(a);
+            if (client == null) continue;
+            ClientTracker.Close(client);
+            closed++;
+        }
+        SetStatus(closed == 0
+            ? "None of the selected accounts has a client open from Reprole."
+            : $"Closed {closed} client(s).");
+    }
+
+    // ----- Arranging windows -----
+
+    private void OnArrangeGridClick(object sender, RoutedEventArgs e) => ArrangeWindows(small: false);
+    private void OnArrangeSmallClick(object sender, RoutedEventArgs e) => ArrangeWindows(small: true);
+
+    private void ArrangeWindows(bool small)
+    {
+        // Reprole's clients in account-list order first, then any other Roblox windows.
+        var tracked = _tracker.Clients
+            .OrderBy(c => _accounts.IndexOf(c.Account))
+            .Select(c => c.Pid)
+            .ToList();
+        var processes = Process.GetProcessesByName(PerformanceManager.ProcessName);
+        var others = processes.Select(p => p.Id).Where(pid => !tracked.Contains(pid)).OrderBy(pid => pid);
+        foreach (var p in processes) p.Dispose();
+
+        var windows = tracked.Concat(others)
+            .Select(Native.FindMainWindow)
+            .Where(h => h != IntPtr.Zero)
+            .ToList();
+        if (windows.Count == 0) { SetStatus("No Roblox windows are open."); return; }
+
+        var area = Native.GetWorkArea();
+        int areaW = area.Right - area.Left, areaH = area.Bottom - area.Top;
+        int cols, w, h;
+        if (small)
+        {
+            w = 640; h = 400;
+            cols = Math.Max(1, areaW / w);
+        }
+        else
+        {
+            cols = (int)Math.Ceiling(Math.Sqrt(windows.Count));
+            var rows = (int)Math.Ceiling(windows.Count / (double)cols);
+            w = areaW / cols;
+            h = areaH / rows;
+        }
+
+        // In small mode, when the screen is full, start again from the top with a slight offset.
+        var rowsThatFit = Math.Max(1, areaH / h);
+        for (var i = 0; i < windows.Count; i++)
+        {
+            int col = i % cols, row = i / cols;
+            var layer = small ? row / rowsThatFit : 0;
+            var r = small ? row % rowsThatFit : row;
+            Native.MoveWindow(windows[i], area.Left + col * w + layer * 30, area.Top + r * h + layer * 30, w, h);
+        }
+        SetStatus($"Arranged {windows.Count} window(s).");
+    }
+
+    // ----- Online status -----
+
+    private async Task RefreshPresenceAsync()
+    {
+        if (!_settings.ShowOnlineStatus)
+        {
+            foreach (var a in _accounts) { a.PresenceType = -1; a.PresenceText = ""; }
+            return;
+        }
+
+        await Task.WhenAll(_accounts.ToList().Select(async a =>
+        {
+            try
+            {
+                var presence = await RobloxApi.GetPresenceAsync(a.UserId, a.Cookie);
+                if (presence is not { } p) return;
+                a.PresenceType = p.Type;
+                a.PresenceText = p.Type switch
+                {
+                    0 => "Offline",
+                    1 => "Online",
+                    2 => p.Location != null ? $"In game: {p.Location}" : "In game",
+                    3 => p.Location != null ? $"In Studio: {p.Location}" : "In Studio",
+                    4 => "Invisible",
+                    _ => ""
+                };
+            }
+            catch (Exception) { /* keep the last known status */ }
+        }));
+    }
+
+    // ----- Updates -----
+
+    private async Task CheckForUpdatesAsync()
+    {
+        _update = await UpdateChecker.CheckAsync();
+        if (_update == null) return;
+        UpdateText.Text = $"Reprole {_update.Version} is available. You have {UpdateChecker.CurrentVersion.ToString(3)}.";
+        UpdateBanner.Visibility = Visibility.Visible;
+    }
+
+    private void OnDownloadUpdateClick(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(_update?.Url ?? UpdateChecker.ReleasesUrl) { UseShellExecute = true });
+
+    private void OnDismissUpdateClick(object sender, RoutedEventArgs e) =>
+        UpdateBanner.Visibility = Visibility.Collapsed;
 
     // ----- Multi-instance -----
 
@@ -195,7 +400,8 @@ public partial class MainWindow : Window
                 SetStatus($"Launching {account.Label} ({i + 1}/{accounts.Count})…");
                 try
                 {
-                    await RobloxLauncher.LaunchAsync(account, target);
+                    var trackerId = await RobloxLauncher.LaunchAsync(account, target);
+                    _tracker.RegisterLaunch(account, trackerId, target);
                     account.LastLaunched = DateTime.Now;
                     account.Status = target == null ? "Launched" : "Joined game";
                 }
@@ -212,6 +418,7 @@ public partial class MainWindow : Window
                     await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, _settings.LaunchDelaySeconds)));
             }
             Save();
+            _ = RefreshPresenceSoonAsync();
             if (failed == 0) SetStatus($"Launched {accounts.Count} account(s).");
             else if (accounts.Count > 1) SetStatus($"Launched {accounts.Count - failed} of {accounts.Count}; {failed} failed (see Status).");
         }
@@ -219,6 +426,12 @@ public partial class MainWindow : Window
         {
             SetBusy(false);
         }
+    }
+
+    private async Task RefreshPresenceSoonAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(20));
+        if (!_closing) await RefreshPresenceAsync();
     }
 
     private async Task RememberPlaceAsync(string input, long placeId)
@@ -423,6 +636,7 @@ public partial class MainWindow : Window
         if (MessageBox.Show(this, $"Close {clients.Length} Roblox client(s)?", "Close all Roblox",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
+        _tracker.MarkAllCloseRequested();
         foreach (var p in clients)
         {
             try { p.Kill(); } catch (Exception) { /* already gone or access denied */ }
@@ -434,7 +648,12 @@ public partial class MainWindow : Window
     private async void OnSettingsClick(object sender, RoutedEventArgs e)
     {
         var dlg = new SettingsWindow(_settings, _accounts) { Owner = this };
-        if (dlg.ShowDialog() == true) _perf?.Invalidate();
+        if (dlg.ShowDialog() == true)
+        {
+            _perf?.Invalidate();
+            _muteState = "";
+            await RefreshPresenceAsync();
+        }
         if (dlg.Imported.Count > 0)
             await RefreshDetailsAsync(dlg.Imported, checkLogins: true);
     }

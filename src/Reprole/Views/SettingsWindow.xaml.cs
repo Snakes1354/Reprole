@@ -32,6 +32,12 @@ public partial class SettingsWindow : Window
         CpuSlider.Value = Math.Clamp(settings.BackgroundCpuLimitPercent, 0, 50);
         OnCpuChanged(this, null!);
         OnOptimizeClick(this, null!);
+
+        NameWindowsBox.IsChecked = settings.NameClientWindows;
+        MuteBox.IsChecked = settings.MuteBackgroundClients;
+        RelaunchBox.IsChecked = settings.AutoRelaunchOnCrash;
+        PresenceBox.IsChecked = settings.ShowOnlineStatus;
+        UpdatesBox.IsChecked = settings.CheckForUpdates;
     }
 
     private void OnOptimizeClick(object sender, RoutedEventArgs e) =>
@@ -57,6 +63,11 @@ public partial class SettingsWindow : Window
         _settings.TrimBackgroundMemory = TrimBox.IsChecked == true;
         _settings.BoostActiveClient = BoostBox.IsChecked == true;
         _settings.BackgroundCpuLimitPercent = (int)CpuSlider.Value;
+        _settings.NameClientWindows = NameWindowsBox.IsChecked == true;
+        _settings.MuteBackgroundClients = MuteBox.IsChecked == true;
+        _settings.AutoRelaunchOnCrash = RelaunchBox.IsChecked == true;
+        _settings.ShowOnlineStatus = PresenceBox.IsChecked == true;
+        _settings.CheckForUpdates = UpdatesBox.IsChecked == true;
         Storage.SaveSettings(_settings);
         DialogResult = true;
     }
