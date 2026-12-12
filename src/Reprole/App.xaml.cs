@@ -26,7 +26,7 @@ public partial class App : Application
 
     private static void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        ActivityLog.Add(ActivityKind.Error, $"Unexpected error: {e.Exception.Message}");
+        ActivityLog.Add(ActivityType.Error, $"Unexpected error: {e.Exception.Message}");
         MessageBox.Show(e.Exception.Message, "Reprole error", MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
     }

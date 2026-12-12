@@ -21,11 +21,11 @@ public sealed class DiscordNotifier
         (u.Host is "discord.com" or "discordapp.com" or "canary.discord.com" or "ptb.discord.com") &&
         u.AbsolutePath.StartsWith("/api/webhooks/", StringComparison.Ordinal);
 
-    private bool ShouldSend(ActivityKind kind) => kind switch
+    private bool ShouldSend(ActivityType kind) => kind switch
     {
-        ActivityKind.Crash or ActivityKind.Relaunch => _settings.NotifyCrashes,
-        ActivityKind.Disconnect => _settings.NotifyDisconnects,
-        ActivityKind.LoginExpired => _settings.NotifyExpiredLogins,
+        ActivityType.Crash or ActivityType.Relaunch => _settings.NotifyCrashes,
+        ActivityType.Disconnect => _settings.NotifyDisconnects,
+        ActivityType.LoginExpired => _settings.NotifyExpiredLogins,
         _ => false
     };
 
@@ -44,7 +44,7 @@ public sealed class DiscordNotifier
         try
         {
             using var res = await Http.PostAsJsonAsync(url.Trim(), Payload(
-                new ActivityEntry(DateTime.Now, ActivityKind.Info, null, "Test message: Reprole notifications are working.")));
+                new ActivityEntry(DateTime.Now, ActivityType.Info, null, "Test message: Reprole notifications are working.")));
             return res.IsSuccessStatusCode ? null : $"Discord answered {(int)res.StatusCode} {res.ReasonPhrase}.";
         }
         catch (Exception ex)
@@ -72,10 +72,10 @@ public sealed class DiscordNotifier
     {
         var color = e.Kind switch
         {
-            ActivityKind.Crash => 0xE5484D,
-            ActivityKind.Disconnect => 0xF59E0B,
-            ActivityKind.Relaunch => 0x3B6FF5,
-            ActivityKind.LoginExpired => 0xA855F7,
+            ActivityType.Crash => 0xE5484D,
+            ActivityType.Disconnect => 0xF59E0B,
+            ActivityType.Relaunch => 0x3B6FF5,
+            ActivityType.LoginExpired => 0xA855F7,
             _ => 0x22C55E
         };
         return new

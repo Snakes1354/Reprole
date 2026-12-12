@@ -76,8 +76,8 @@ public partial class MainWindow : Window
             var account = _accounts.FirstOrDefault(a => a.UserId == saved.UserId);
             if (account != null && _tracker.Adopt(saved, account)) adopted++;
         }
-        if (adopted > 0) ActivityLog.Add(ActivityKind.Info, $"Found {adopted} client(s) still open from last time.");
-        ActivityLog.Add(ActivityKind.Info, $"Reprole {UpdateChecker.CurrentVersion.ToString(3)} started.");
+        if (adopted > 0) ActivityLog.Add(ActivityType.Info, $"Found {adopted} client(s) still open from last time.");
+        ActivityLog.Add(ActivityType.Info, $"Reprole {UpdateChecker.CurrentVersion.ToString(3)} started.");
 
         _monitorTimer.Tick += (_, _) => MonitorClients();
         _monitorTimer.Start();
@@ -208,7 +208,7 @@ public partial class MainWindow : Window
         account.Status = crashed ? "Crashed" : "Closed";
         if (!crashed || _closing) return;
 
-        ActivityLog.Add(ActivityKind.Crash, $"Client crashed (exit code 0x{exitCode:X}).", account);
+        ActivityLog.Add(ActivityType.Crash, $"Client crashed (exit code 0x{exitCode:X}).", account);
         if (!_settings.AutoRelaunchOnCrash || !_accounts.Contains(account)) return;
         await RelaunchAsync(account, client.Target, "crashed");
     }
@@ -219,7 +219,7 @@ public partial class MainWindow : Window
         if (client == null || _closing) return;
         var account = client.Account;
         account.Status = "Disconnected";
-        ActivityLog.Add(ActivityKind.Disconnect, reason, account);
+        ActivityLog.Add(ActivityType.Disconnect, reason, account);
 
         if (!_settings.AutoRejoinOnDisconnect || !_accounts.Contains(account)) return;
 
@@ -243,7 +243,7 @@ public partial class MainWindow : Window
             account.Status = "Stopped relaunching";
             var msg = "Relaunched 3 times in 10 minutes, so Reprole has stopped relaunching this account for now.";
             SetStatus($"{account.Label}: {msg}");
-            ActivityLog.Add(ActivityKind.Error, msg, account);
+            ActivityLog.Add(ActivityType.Error, msg, account);
             return;
         }
         history.Add(DateTime.Now);
@@ -256,7 +256,7 @@ public partial class MainWindow : Window
         for (var i = 0; i < 120 && _busy && !_closing; i++) await Task.Delay(1000);
         if (_closing || _busy) return;
 
-        ActivityLog.Add(ActivityKind.Relaunch,
+        ActivityLog.Add(ActivityType.Relaunch,
             target == null ? $"Relaunched after it {what}." : $"Rejoining place {target.PlaceId} after it {what}.", account);
         await LaunchAsync(new List<Account> { account }, target);
     }
@@ -495,7 +495,7 @@ public partial class MainWindow : Window
                     _tracker.RegisterLaunch(account, trackerId, target);
                     account.LastLaunched = DateTime.Now;
                     account.Status = target == null ? "Launched" : "Joined game";
-                    ActivityLog.Add(ActivityKind.Launch,
+                    ActivityLog.Add(ActivityType.Launch,
                         target == null ? "Launched Roblox." : $"Launched into place {target.PlaceId}" +
                             (target.IsPrivateServer ? " (private server)." : target.JobId != null ? $" (server {target.JobId})." : "."),
                         account);
@@ -504,7 +504,7 @@ public partial class MainWindow : Window
                 {
                     failed++;
                     account.Status = ex is InvalidCookieException ? "Login expired" : "Failed";
-                    ActivityLog.Add(ex is InvalidCookieException ? ActivityKind.LoginExpired : ActivityKind.Error,
+                    ActivityLog.Add(ex is InvalidCookieException ? ActivityType.LoginExpired : ActivityType.Error,
                         $"Launch failed: {ex.Message}", account);
                     SetStatus($"{account.Label}: {ex.Message}");
                     continue;
@@ -606,7 +606,7 @@ public partial class MainWindow : Window
             existing.Username = user.Name;
             existing.DisplayName = user.DisplayName;
             existing.Status = "Login updated";
-            ActivityLog.Add(ActivityKind.Info, "Login updated.", existing);
+            ActivityLog.Add(ActivityType.Info, "Login updated.", existing);
             return (existing, false);
         }
 
@@ -619,7 +619,7 @@ public partial class MainWindow : Window
             Status = "Added"
         };
         _accounts.Add(account);
-        ActivityLog.Add(ActivityKind.Info, "Account added.", account);
+        ActivityLog.Add(ActivityType.Info, "Account added.", account);
         return (account, true);
     }
 
@@ -687,7 +687,7 @@ public partial class MainWindow : Window
 
         var summary = $"Added {added}, updated {updated}" + (failed > 0 ? $", {failed} invalid or expired." : ".");
         SetStatus($"Import finished: {summary}");
-        ActivityLog.Add(ActivityKind.Info, $"Bulk import: {summary}");
+        ActivityLog.Add(ActivityType.Info, $"Bulk import: {summary}");
         MessageBox.Show(this, summary, "Import cookies", MessageBoxButton.OK, MessageBoxImage.Information);
         await RefreshDetailsAsync(changed, checkLogins: false);
     }
@@ -723,7 +723,7 @@ public partial class MainWindow : Window
                 account.Username = user.Name;
                 account.DisplayName = user.DisplayName;
                 account.Status = "Logged in";
-                ActivityLog.Add(ActivityKind.Info, "Logged in again.", account);
+                ActivityLog.Add(ActivityType.Info, "Logged in again.", account);
                 SetStatus($"{account.Label} is logged in again.");
             }
             Save();
@@ -778,7 +778,7 @@ public partial class MainWindow : Window
         catch (InvalidCookieException)
         {
             if (a.Status != "Login expired")
-                ActivityLog.Add(ActivityKind.LoginExpired, "The saved login has expired. Right-click → Log in again.", a);
+                ActivityLog.Add(ActivityType.LoginExpired, "The saved login has expired. Right-click → Log in again.", a);
             a.Status = "Login expired";
         }
         catch (Exception) { a.Status = "Couldn't check"; }
@@ -820,7 +820,7 @@ public partial class MainWindow : Window
         foreach (var a in selected)
         {
             _accounts.Remove(a);
-            ActivityLog.Add(ActivityKind.Info, "Account removed.", a);
+            ActivityLog.Add(ActivityType.Info, "Account removed.", a);
         }
         Save();
         SetStatus($"Removed {selected.Count} account(s).");

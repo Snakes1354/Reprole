@@ -4,20 +4,20 @@ using Reprole.Models;
 
 namespace Reprole.Services;
 
-public enum ActivityKind { Info, Launch, Crash, Disconnect, Relaunch, LoginExpired, Error }
+public enum ActivityType { Info, Launch, Crash, Disconnect, Relaunch, LoginExpired, Error }
 
-public sealed record ActivityEntry(DateTime Time, ActivityKind Kind, string? Account, string Message)
+public sealed record ActivityEntry(DateTime Time, ActivityType Kind, string? Account, string Message)
 {
     public string TimeText => Time.ToString(Time.Date == DateTime.Today ? "HH:mm:ss" : "MMM d HH:mm");
 
     public string KindText => Kind switch
     {
-        ActivityKind.Launch => "Launch",
-        ActivityKind.Crash => "Crash",
-        ActivityKind.Disconnect => "Disconnect",
-        ActivityKind.Relaunch => "Relaunch",
-        ActivityKind.LoginExpired => "Login expired",
-        ActivityKind.Error => "Error",
+        ActivityType.Launch => "Launch",
+        ActivityType.Crash => "Crash",
+        ActivityType.Disconnect => "Disconnect",
+        ActivityType.Relaunch => "Relaunch",
+        ActivityType.LoginExpired => "Login expired",
+        ActivityType.Error => "Error",
         _ => "Info"
     };
 }
@@ -38,7 +38,7 @@ public static class ActivityLog
 
     public static string FilePath => Path.Combine(Storage.Folder, "activity.log");
 
-    public static void Add(ActivityKind kind, string message, Account? account = null)
+    public static void Add(ActivityType kind, string message, Account? account = null)
     {
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher != null && !dispatcher.CheckAccess())
