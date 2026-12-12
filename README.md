@@ -20,7 +20,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 2. Download **Reprole.exe** and run it. You don't need to install anything else.
 
 Windows SmartScreen may warn you because the app isn't signed. Click **More info → Run anyway**.
-When a new version comes out, Reprole shows a banner with a **Download** button.
+Reprole updates itself: when a new version comes out it downloads it in the background and installs it when you close Reprole (or click **Restart now** in the banner). The old version is kept as `Reprole.exe.bak`. You can turn this off in **Settings**.
 
 ## How to use it
 

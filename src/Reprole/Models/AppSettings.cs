@@ -50,6 +50,9 @@ public sealed class AppSettings
     /// <summary>Check GitHub for a newer version of Reprole on startup.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    /// <summary>Download new versions in the background and install them when Reprole closes.</summary>
+    public bool InstallUpdatesAutomatically { get; set; } = true;
+
     /// <summary>Games joined recently, newest first.</summary>
     public List<RecentPlace> RecentPlaces { get; set; } = new();
 }

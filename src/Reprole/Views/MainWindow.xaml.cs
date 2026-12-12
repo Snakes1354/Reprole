@@ -86,6 +86,8 @@ public partial class MainWindow : Window
         _perf?.Dispose();
         _audio.Dispose();
         _tracker.Dispose();
+        // A downloaded update goes in once Reprole has closed.
+        if (SelfUpdater.PendingExe != null) SelfUpdater.Install(restart: false);
     }
 
     // ----- Client monitoring (performance, names, sound, crashes) -----
@@ -317,12 +319,35 @@ public partial class MainWindow : Window
     {
         _update = await UpdateChecker.CheckAsync();
         if (_update == null) return;
-        UpdateText.Text = $"Reprole {_update.Version} is available. You have {UpdateChecker.CurrentVersion.ToString(3)}.";
+
+        // Download it quietly; it's installed when Reprole closes, or now with "Restart now".
+        if (_settings.InstallUpdatesAutomatically && await SelfUpdater.DownloadAsync(_update.Version))
+        {
+            UpdateText.Text = $"Reprole {_update.Version} is ready. It installs when you close Reprole, or restart now.";
+            DownloadUpdateButton.Content = "Restart now";
+        }
+        else
+        {
+            UpdateText.Text = $"Reprole {_update.Version} is available. You have {UpdateChecker.CurrentVersion.ToString(3)}.";
+        }
         UpdateBanner.Visibility = Visibility.Visible;
     }
 
-    private void OnDownloadUpdateClick(object sender, RoutedEventArgs e) =>
+    private void OnDownloadUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (SelfUpdater.PendingExe != null)
+        {
+            if (Process.GetProcessesByName(PerformanceManager.ProcessName).Length > 0)
+            {
+                var r = MessageBox.Show(this,
+                    "Restarting Reprole turns off multi-instance for a moment. Roblox clients that are open keep running.\n\nRestart now?",
+                    "Update Reprole", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (r != MessageBoxResult.Yes) return;
+            }
+            if (SelfUpdater.Install(restart: true)) { Close(); return; }
+        }
         Process.Start(new ProcessStartInfo(_update?.Url ?? UpdateChecker.ReleasesUrl) { UseShellExecute = true });
+    }
 
     private void OnDismissUpdateClick(object sender, RoutedEventArgs e) =>
         UpdateBanner.Visibility = Visibility.Collapsed;

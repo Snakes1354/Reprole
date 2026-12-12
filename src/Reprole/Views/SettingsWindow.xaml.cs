@@ -38,6 +38,7 @@ public partial class SettingsWindow : Window
         RelaunchBox.IsChecked = settings.AutoRelaunchOnCrash;
         PresenceBox.IsChecked = settings.ShowOnlineStatus;
         UpdatesBox.IsChecked = settings.CheckForUpdates;
+        AutoUpdateBox.IsChecked = settings.InstallUpdatesAutomatically;
     }
 
     private void OnOptimizeClick(object sender, RoutedEventArgs e) =>
@@ -68,6 +69,7 @@ public partial class SettingsWindow : Window
         _settings.AutoRelaunchOnCrash = RelaunchBox.IsChecked == true;
         _settings.ShowOnlineStatus = PresenceBox.IsChecked == true;
         _settings.CheckForUpdates = UpdatesBox.IsChecked == true;
+        _settings.InstallUpdatesAutomatically = AutoUpdateBox.IsChecked == true;
         Storage.SaveSettings(_settings);
         DialogResult = true;
     }

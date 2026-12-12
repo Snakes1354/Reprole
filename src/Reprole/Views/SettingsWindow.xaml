@@ -48,7 +48,9 @@
 
         <TextBlock Text="OTHER" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"/>
         <CheckBox x:Name="PresenceBox" Content="Show each account's online status" Margin="0,0,0,6"/>
-        <CheckBox x:Name="UpdatesBox" Content="Tell me when a new version of Reprole is out" Margin="0,0,0,16"/>
+        <CheckBox x:Name="UpdatesBox" Content="Tell me when a new version of Reprole is out" Margin="0,0,0,6"/>
+        <CheckBox x:Name="AutoUpdateBox" Content="Download updates by itself and install them when I close Reprole"
+                  Margin="20,0,0,16" IsEnabled="{Binding IsChecked, ElementName=UpdatesBox}"/>
 
         <TextBlock Text="BACKUP" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"/>
         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,8"

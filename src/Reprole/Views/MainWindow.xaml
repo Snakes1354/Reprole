@@ -30,7 +30,7 @@
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="Dismiss" Margin="8,0,0,0" Padding="10,4"
                         Click="OnDismissUpdateClick"/>
-                <Button DockPanel.Dock="Right" Content="Download" Style="{StaticResource PrimaryButton}" Margin="0"
+                <Button x:Name="DownloadUpdateButton" DockPanel.Dock="Right" Content="Download" Style="{StaticResource PrimaryButton}" Margin="0"
                         Padding="10,4" Click="OnDownloadUpdateClick"/>
                 <TextBlock x:Name="UpdateText" VerticalAlignment="Center" TextWrapping="Wrap"/>
             </DockPanel>
