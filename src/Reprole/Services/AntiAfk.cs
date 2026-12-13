@@ -24,6 +24,9 @@ public sealed class AntiAfk
     /// <summary>True while a round is running (focus may move between windows).</summary>
     public bool IsBusy { get; private set; }
 
+    /// <summary>When the last round of key presses finished (its input isn't you using the PC).</summary>
+    public DateTime LastRunEnded { get; private set; } = DateTime.MinValue;
+
     public DateTime NextRun => _next;
 
     public void Reschedule() =>
@@ -71,6 +74,7 @@ public sealed class AntiAfk
         finally
         {
             IsBusy = false;
+            LastRunEnded = DateTime.Now;
             Reschedule();
         }
         return nudged;

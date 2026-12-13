@@ -8,11 +8,18 @@ namespace Reprole.Views;
 /// <summary>
 /// Shows the Roblox login page in an embedded browser (WebView2) with its own temporary profile,
 /// and picks up the .ROBLOSECURITY cookie once the user has logged in.
+///
+/// Your password is typed into Roblox's own page and is never seen or saved by Reprole. The browser
+/// doesn't offer to save passwords or autofill, only goes to roblox.com, and its profile (with its
+/// copy of the login) is wiped as soon as the login is picked up.
 /// </summary>
 public partial class LoginWindow : Window
 {
-    private readonly string _profileDir =
-        Path.Combine(Path.GetTempPath(), "Reprole-login-" + Guid.NewGuid().ToString("N"));
+    /// <summary>Temporary browser profiles live here (only your Windows user can read it).</summary>
+    public static string ProfilesFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Reprole", "LoginTemp");
+
+    private readonly string _profileDir = Path.Combine(ProfilesFolder, Guid.NewGuid().ToString("N"));
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _checking;
 
@@ -33,6 +40,7 @@ public partial class LoginWindow : Window
     {
         try
         {
+            Directory.CreateDirectory(_profileDir);
             var env = await CoreWebView2Environment.CreateAsync(null, _profileDir);
             await Web.EnsureCoreWebView2Async(env);
         }
@@ -45,6 +53,23 @@ public partial class LoginWindow : Window
             Close();
             return;
         }
+
+        // Don't save or autofill passwords, and no developer tools.
+        var settings = Web.CoreWebView2.Settings;
+        settings.IsPasswordAutosaveEnabled = false;
+        settings.IsGeneralAutofillEnabled = false;
+        settings.AreDevToolsEnabled = false;
+
+        // Stay on Roblox: no other sites, no pop-up windows.
+        Web.CoreWebView2.NavigationStarting += (_, args) =>
+        {
+            if (!IsRobloxUrl(args.Uri)) args.Cancel = true;
+        };
+        Web.CoreWebView2.NewWindowRequested += (_, args) =>
+        {
+            args.Handled = true;
+            if (IsRobloxUrl(args.Uri)) Web.CoreWebView2.Navigate(args.Uri);
+        };
 
         if (_username != null) Web.CoreWebView2.NavigationCompleted += async (_, _) => await FillUsernameAsync();
         Web.CoreWebView2.Navigate("https://www.roblox.com/login");
@@ -88,6 +113,7 @@ public partial class LoginWindow : Window
             {
                 Cookie = auth.Value;
                 _timer.Stop();
+                await WipeBrowserDataAsync();
                 DialogResult = true; // closes the window
             }
         }
@@ -97,9 +123,29 @@ public partial class LoginWindow : Window
         }
     }
 
+    private static bool IsRobloxUrl(string url) =>
+        url == "about:blank" ||
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
+        (uri.Host == "roblox.com" || uri.Host.EndsWith(".roblox.com", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Removes the browser's own copy of the login (cookies, storage, cache). This only clears this
+    /// temporary browser; the login Reprole saved stays valid.
+    /// </summary>
+    private async Task WipeBrowserDataAsync()
+    {
+        try
+        {
+            Web.CoreWebView2?.CookieManager.DeleteAllCookies();
+            if (Web.CoreWebView2?.Profile is { } profile) await profile.ClearBrowsingDataAsync();
+        }
+        catch (Exception) { /* the profile folder is deleted next anyway */ }
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         _timer.Stop();
+        try { Web.CoreWebView2?.CookieManager.DeleteAllCookies(); } catch (Exception) { }
         // Close the browser without logging out, so the saved cookie stays valid.
         Web.Dispose();
         _ = DeleteProfileLaterAsync(_profileDir);

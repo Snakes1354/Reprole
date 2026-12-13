@@ -165,6 +165,8 @@
                     <TextBlock Text="APP" Style="{StaticResource SectionLabel}"/>
                     <Button Content="☰  Activity log" Click="OnActivityClick"/>
                     <Button Content="⚙  Settings" Click="OnSettingsClick"/>
+                    <Button x:Name="LockButton" Content="🔒  Lock" Click="OnLockClick" Visibility="Collapsed"
+                            ToolTip="Hide Reprole until your master password is typed. Roblox windows keep running."/>
                 </StackPanel>
             </ScrollViewer>
         </Border>
@@ -215,6 +217,8 @@
                             <MenuItem x:Name="LowGfxMenuItem" Header="Low graphics (alt)" IsCheckable="True" Click="OnLowGraphicsClick"
                                       ToolTip="Launch with Roblox's lowest graphics settings to cut lag. Your other accounts keep your normal settings."/>
                             <MenuItem Header="Log in again…" Click="OnReloginClick"/>
+                            <MenuItem Header="Sign out everywhere else…" Click="OnSignOutOthersClick"
+                                      ToolTip="If someone else has this login, make their copy stop working"/>
                             <MenuItem Header="Copy username" Click="OnCopyUsernameClick"/>
                             <MenuItem Header="Open profile" Click="OnOpenProfileClick"/>
                             <MenuItem Header="Check login" Click="OnVerifyClick"/>

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Reprole.Services;
+using Reprole.Views;
 
 namespace Reprole;
 
@@ -8,6 +9,9 @@ public partial class App : Application
 {
     /// <summary>True when this run was started by an automatic update.</summary>
     public static bool JustUpdated { get; private set; }
+
+    /// <summary>True when the previous version was locked, so this one starts locked too.</summary>
+    public static bool StartLocked { get; private set; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -30,7 +34,37 @@ public partial class App : Application
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
             new RoutedEventHandler((s, _) => ThemeManager.ApplyTitleBar((Window)s)));
 
+        Updater.DeleteOldLoginProfiles();
+
+        // Master password: unlock the accounts before the main window opens.
+        var handedOver = Updater.ReadHandedOverKey(e.Args);
+        StartLocked = e.Args.Contains(Updater.StartLockedArg);
+        if (!UnlockAccounts(handedOver))
+        {
+            StartupUri = null;
+            Shutdown();
+            return;
+        }
+
         base.OnStartup(e);
+    }
+
+    /// <summary>Asks for the master password if the accounts have one. False if the user gave up.</summary>
+    private bool UnlockAccounts(byte[]? handedOver)
+    {
+        bool needsPassword;
+        try { needsPassword = Storage.AccountsNeedPassword(); }
+        catch (Exception) { return true; } // unreadable file: the main window explains
+
+        if (!needsPassword) return true;
+        if (handedOver != null && Storage.TryUnlockWithKey(handedOver)) return true;
+
+        // Closing the only window mustn't end the app before the main window has opened.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        var unlocked = new UnlockWindow(relock: false).ShowDialog() == true;
+        ShutdownMode = ShutdownMode.OnLastWindowClose;
+        StartLocked = false;
+        return unlocked;
     }
 
     protected override void OnExit(ExitEventArgs e)

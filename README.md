@@ -224,7 +224,7 @@ The backup is encrypted with AES-256, and only that password opens it.
   it takes those names first so Roblox can't create the lock, and it closes the lock inside every running client
   (like Process Explorer's "Close Handle"). It does this before each launch and keeps checking in the background, so clients you open from the website are covered too.
 - **Launching:** Reprole uses the saved login to get a one-time authentication ticket from `auth.roblox.com`, then starts the Roblox player with it, the same way the website's Play button does.
-- **Storage:** accounts are kept in `%APPDATA%\Reprole\accounts.dat`, encrypted with Windows DPAPI. Only your Windows user on this PC can decrypt the file.
+- **Storage:** accounts are kept in `%APPDATA%\Reprole\accounts.dat`, encrypted with Windows DPAPI, so only your Windows user on this PC can decrypt the file. With a master password, they're also encrypted with AES-256-GCM using a key made from your password (PBKDF2-SHA256, 600,000 rounds).
 
 ## Troubleshooting multi-instance
 
@@ -248,8 +248,19 @@ Things to know:
 
 ## Security
 
-A `.ROBLOSECURITY` cookie gives full access to an account. Never share it, your `accounts.dat` file, or a `.reprole` backup.
-If you think a cookie has leaked, log out of all sessions on roblox.com (**Settings → Security → Log out of all other sessions**). That makes every saved cookie stop working.
+**Reprole never sees or stores your Roblox passwords.** When you use **Add via Roblox login**, you type your password into Roblox's own login page. Reprole only keeps the login cookie Roblox gives back.
+A `.ROBLOSECURITY` cookie gives full access to an account, though, so Reprole protects it:
+
+- **Master password (recommended):** **Settings → Security → Set master password**. Your saved logins are then encrypted with a key made from your password, so nobody can open them without it. That includes other programs running on your Windows account, which could otherwise read them. You type it when Reprole starts.
+  After 5 wrong tries, Reprole makes you wait before trying again. **If you forget it, the accounts can't be recovered.** You'd add them again (or import a backup), so keep a backup too.
+- **Lock:** with a master password, the **🔒 Lock** button hides Reprole until the password is typed. **Settings → Security → Lock Reprole after** does it automatically when you're away. Roblox windows, anti-AFK, auto-relaunch and updates keep working while it's locked.
+- **Sign out everywhere else:** if you think someone has an account's login, right-click it and choose **Sign out everywhere else…**. Every other copy of the login (including a stolen one) stops working, and Reprole gets a fresh one.
+- **Login window:** the built-in Roblox login doesn't save or autofill passwords and only opens roblox.com pages. Its temporary browser data, including its copy of the login, is wiped right after you log in.
+- **Pasting cookies:** **Add via cookie** hides what you paste and clears it from the clipboard. After **Import cookies from file**, Reprole offers to wipe and delete that file, since it has your logins in plain text.
+- **Backups** are encrypted with AES-256-GCM and your backup password (600,000 PBKDF2 rounds).
+- Logs, Discord notifications and the activity log never contain logins.
+
+Never share a cookie, your `accounts.dat` file, or a `.reprole` backup.
 
 ## Building from source
 

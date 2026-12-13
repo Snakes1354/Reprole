@@ -85,6 +85,14 @@ public sealed class AppSettings
     /// <summary>Download and install new versions automatically (Reprole restarts; clients keep running).</summary>
     public bool AutoInstallUpdates { get; set; } = true;
 
+    // ----- Security -----
+
+    /// <summary>Lock Reprole after this many minutes without using the PC (0 = never). Needs a master password.</summary>
+    public int AutoLockMinutes { get; set; }
+
+    /// <summary>The one-time "set a master password?" question has been asked.</summary>
+    public bool OfferedMasterPassword { get; set; }
+
     // ----- Joining -----
 
     /// <summary>Favourite games, shown as one-click buttons above the Game box.</summary>

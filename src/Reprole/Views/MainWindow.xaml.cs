@@ -39,6 +39,9 @@ public partial class MainWindow : Window
     private bool _installingUpdate;
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(30) };
     private bool _updateErrorLogged;
+    private bool _accountsLoaded;
+    private bool _locked;
+    private DateTime _lastUserInput = DateTime.Now;
     private readonly SemaphoreSlim _unlockGate = new(1, 1);
     private DateTime _lastUnlockScan = DateTime.MinValue;
     private int _lastUnlockProcessCount = -1;
@@ -70,14 +73,27 @@ public partial class MainWindow : Window
         try
         {
             foreach (var a in Storage.LoadAccounts()) _accounts.Add(a);
+            _accountsLoaded = true;
         }
         catch (CryptographicException)
         {
+            // Keep the unreadable file (don't overwrite it) and start with no accounts.
+            string kept = "";
+            try { kept = "\n\nThe unreadable file was kept as " + Path.GetFileName(Storage.SetAccountsFileAside("unreadable")) + "."; }
+            catch (Exception) { }
+            _accountsLoaded = !Storage.AccountsFileExists;
             MessageBox.Show(this,
                 "Saved accounts could not be decrypted. They were probably saved by another Windows user or PC.\n\n" +
-                "Import a backup (Settings → Import backup) or add your accounts again.",
+                "Import a backup (Settings → Import backup) or add your accounts again." + kept,
                 "Reprole", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        catch (Exception ex)
+        {
+            // Never save over accounts that couldn't be opened.
+            MessageBox.Show(this, $"Saved accounts couldn't be opened: {ex.Message}\n\nReprole won't change them until it's restarted.",
+                "Reprole", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        UpdateLockUi();
 
         SameServerBox.IsChecked = _settings.SameServerForAll;
         RefreshGroupFilter();
@@ -117,6 +133,9 @@ public partial class MainWindow : Window
             SetStatus($"Updated to Reprole {v}. Your Roblox clients kept running.");
         }
 
+        if (App.StartLocked) _ = Dispatcher.BeginInvoke(LockNow);
+        else _ = Dispatcher.BeginInvoke(OfferMasterPasswordOnce);
+
         _updateTimer.Tick += async (_, _) => { if (_settings.CheckForUpdates) await CheckForUpdatesAsync(manual: false); };
         _updateTimer.Start();
         if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync(manual: false);
@@ -149,6 +168,8 @@ public partial class MainWindow : Window
         try
         {
             _monitorTicks++;
+
+            if (_monitorTicks % 5 == 0) CheckAutoLock();
 
             // Remove Roblox's one-window lock from running clients: often just after a launch or a
             // change in clients, otherwise every 30 seconds.
@@ -600,7 +621,7 @@ public partial class MainWindow : Window
             ActivityLog.Add(ActivityType.Info, $"Installing Reprole {update.Version} and restarting.");
             await Task.Delay(1500);
 
-            Updater.InstallAndRestart(file);
+            Updater.InstallAndRestart(file, locked: _locked);
             Application.Current.Shutdown();
         }
         catch (Exception ex)
@@ -1513,9 +1534,21 @@ public partial class MainWindow : Window
     private async void OnAddCookieClick(object sender, RoutedEventArgs e)
     {
         var cookie = InputDialog.Ask(this, "Add via cookie",
-            "Paste the account's .ROBLOSECURITY cookie.\n" +
-            "Anyone with this cookie can log in as you, so never share it.");
-        if (!string.IsNullOrWhiteSpace(cookie)) await AddAccountAsync(cookie);
+            "Paste the account's .ROBLOSECURITY cookie (it stays hidden).\n" +
+            "Anyone with this cookie can log in as you, so never share it.", isPassword: true);
+        if (string.IsNullOrWhiteSpace(cookie)) return;
+        ClearClipboardIfContains(RobloxApi.NormalizeCookie(cookie));
+        await AddAccountAsync(cookie);
+    }
+
+    /// <summary>Clears the clipboard if it still holds a login cookie, so it can't be pasted somewhere by mistake.</summary>
+    private static void ClearClipboardIfContains(string secret)
+    {
+        try
+        {
+            if (secret.Length > 0 && Clipboard.ContainsText() && Clipboard.GetText().Contains(secret)) Clipboard.Clear();
+        }
+        catch (Exception) { /* the clipboard is busy */ }
     }
 
     private async Task AddAccountAsync(string rawCookie)
@@ -1640,8 +1673,147 @@ public partial class MainWindow : Window
         var summary = $"Added {added}, updated {updated}" + (failed > 0 ? $", {failed} invalid or expired." : ".");
         SetStatus($"Import finished: {summary}");
         ActivityLog.Add(ActivityType.Info, $"Bulk import: {summary}");
-        MessageBox.Show(this, summary, "Import cookies", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (MessageBox.Show(this, $"{summary}\n\nThe file you imported has your logins in plain text, so anyone who opens it " +
+                                  "can use your accounts. Delete it now?\n\n" + dlg.FileName,
+                "Import cookies", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        {
+            try
+            {
+                // Overwrite it first so the logins aren't left on the disk.
+                var length = new FileInfo(dlg.FileName).Length;
+                using (var f = new FileStream(dlg.FileName, FileMode.Open, FileAccess.Write, FileShare.None))
+                {
+                    f.Write(new byte[length]);
+                    f.Flush(flushToDisk: true);
+                }
+                File.Delete(dlg.FileName);
+                SetStatus($"Import finished: {summary} The cookie file was deleted.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"Couldn't delete the file: {ex.Message}\nDelete it yourself (and empty the Recycle Bin).",
+                    "Import cookies", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
         await RefreshDetailsAsync(changed, checkLogins: false);
+    }
+
+    // ----- Security -----
+
+    /// <summary>Shows the Lock button only when there's a master password.</summary>
+    public void UpdateLockUi() =>
+        LockButton.Visibility = Storage.HasMasterPassword ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnLockClick(object sender, RoutedEventArgs e) => LockNow();
+
+    /// <summary>
+    /// Hides Reprole until the master password is typed. Roblox windows, anti-AFK, auto-relaunch and
+    /// updates keep working meanwhile.
+    /// </summary>
+    private void LockNow()
+    {
+        if (!Storage.HasMasterPassword || _locked || _closing) return;
+        _locked = true;
+        foreach (var w in OwnedWindows.Cast<Window>().ToList()) w.Close();
+        Hide();
+        ActivityLog.Add(ActivityType.Info, "Reprole locked.");
+
+        var unlocked = new UnlockWindow(relock: true).ShowDialog() == true;
+        if (!unlocked)
+        {
+            if (!_closing) Application.Current.Shutdown(); // closing the lock window quits Reprole (clients keep running)
+            return;
+        }
+        _locked = false;
+        _lastUserInput = DateTime.Now;
+        Show();
+        Activate();
+        ActivityLog.Add(ActivityType.Info, "Reprole unlocked.");
+    }
+
+    /// <summary>Locks Reprole after the chosen time without you using the PC.</summary>
+    private void CheckAutoLock()
+    {
+        if (_settings.AutoLockMinutes <= 0 || !Storage.HasMasterPassword || _locked) return;
+
+        // Anti-AFK's key presses count as input to Windows, so ignore input made while it runs.
+        var idle = Native.IdleTime();
+        var input = DateTime.Now - idle;
+        var antiAfkInput = _antiAfk != null && (_antiAfk.IsBusy || (input - _antiAfk.LastRunEnded).Duration() < TimeSpan.FromSeconds(3));
+        if (!antiAfkInput && input > _lastUserInput) _lastUserInput = input;
+
+        if (DateTime.Now - _lastUserInput >= TimeSpan.FromMinutes(_settings.AutoLockMinutes))
+            Dispatcher.BeginInvoke(LockNow);
+    }
+
+    /// <summary>Once, after updating to this version: suggest a master password if there isn't one.</summary>
+    private void OfferMasterPasswordOnce()
+    {
+        if (_settings.OfferedMasterPassword || Storage.HasMasterPassword || _accounts.Count == 0 || !_accountsLoaded) return;
+        _settings.OfferedMasterPassword = true;
+        Storage.SaveSettings(_settings);
+        if (MessageBox.Show(this,
+                "Protect your saved logins with a master password?\n\n" +
+                "Right now any program running on your Windows account could read them. With a master password, " +
+                "nobody can open them without it, and you type it when Reprole starts.\n\n" +
+                "You can set or remove it any time in Settings → Security.",
+                "Master password", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        {
+            if (SecurityDialogs.SetMasterPassword(this, _accounts)) UpdateLockUi();
+        }
+    }
+
+    private async void OnSignOutOthersClick(object sender, RoutedEventArgs e)
+    {
+        var selected = SelectedAccounts();
+        if (selected.Count == 0 || _busy) return;
+        if (MessageBox.Show(this,
+                $"Sign {(selected.Count == 1 ? selected[0].Label : $"{selected.Count} accounts")} out of every other device and browser?\n\n" +
+                "Use this if you think someone else has your login. Any copy of it stops working; Reprole gets a fresh login " +
+                "and keeps working. You'll need to log in again in your browser and on other devices, " +
+                "and this account's open Roblox window may disconnect.",
+                "Sign out everywhere else", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+
+        SetBusy(true);
+        var done = 0;
+        try
+        {
+            foreach (var account in selected)
+            {
+                SetStatus($"Signing {account.Label} out everywhere else…");
+                try
+                {
+                    var fresh = await RobloxApi.SignOutOtherSessionsAsync(account.Cookie);
+                    var user = await RobloxApi.GetAuthenticatedUserAsync(fresh);
+                    if (user.Id != account.UserId) throw new InvalidOperationException("Roblox sent a login for a different account.");
+                    account.Cookie = fresh;
+                    account.Status = "Signed out elsewhere";
+                    Save();
+                    done++;
+                    ActivityLog.Add(ActivityType.Info, "Signed out of every other device and browser; Reprole has a fresh login.", account);
+                }
+                catch (InvalidCookieException)
+                {
+                    account.Status = "Login expired";
+                    ActivityLog.Add(ActivityType.LoginExpired, "Login expired; log in again.", account);
+                }
+                catch (Exception ex)
+                {
+                    // If the old login stopped working without a new one, ask for a fresh login.
+                    var stillValid = false;
+                    try { stillValid = (await RobloxApi.GetAuthenticatedUserAsync(account.Cookie)).Id == account.UserId; }
+                    catch (Exception) { }
+                    account.Status = stillValid ? "Failed" : "Login expired";
+                    ActivityLog.Add(ActivityType.Error, $"Sign out everywhere else failed: {ex.Message}" +
+                        (stillValid ? "" : " The old login no longer works; log in again."), account);
+                }
+            }
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+        SetStatus($"Signed {done} of {selected.Count} account(s) out everywhere else." + (done < selected.Count ? " See the Status column." : ""));
     }
 
     private async void OnReloginClick(object sender, RoutedEventArgs e)
@@ -2003,6 +2175,7 @@ public partial class MainWindow : Window
 
     private void Save()
     {
+        if (!_accountsLoaded) return; // don't overwrite accounts that couldn't be opened
         try { Storage.SaveAccounts(_accounts); }
         catch (Exception ex)
         {

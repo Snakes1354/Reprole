@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Security.Cryptography;
 
 namespace Reprole.Services;
@@ -15,6 +16,8 @@ namespace Reprole.Services;
 public static class Updater
 {
     public const string UpdatedFromArg = "--updated-from";
+    public const string UnlockPipeArg = "--unlock-pipe";
+    public const string StartLockedArg = "--start-locked";
 
     /// <summary>The running Reprole.exe, or null when it can't update itself (e.g. run through dotnet.exe).</summary>
     public static string? ExePath
@@ -108,7 +111,8 @@ public static class Updater
     }
 
     /// <summary>Swaps in the downloaded version and starts it. The caller must then exit.</summary>
-    public static void InstallAndRestart(string downloaded)
+    /// <param name="locked">Reprole is locked: the new version starts locked too.</param>
+    public static void InstallAndRestart(string downloaded, bool locked = false)
     {
         var exe = ExePath ?? throw new InvalidOperationException("This copy of Reprole can't update itself.");
         var old = exe + ".old";
@@ -125,11 +129,96 @@ public static class Updater
             throw;
         }
 
-        Process.Start(new ProcessStartInfo(exe)
+        var start = new ProcessStartInfo(exe)
         {
             UseShellExecute = false,
             WorkingDirectory = Path.GetDirectoryName(exe)!,
             ArgumentList = { UpdatedFromArg, Environment.ProcessId.ToString() }
+        };
+        if (locked) start.ArgumentList.Add(StartLockedArg);
+
+        // With a master password, hand the unlocked key to the new version through a private pipe
+        // (never written to disk), so an overnight update doesn't stop at the password prompt.
+        var key = Storage.MasterKeyForHandoff;
+        AnonymousPipeServerStream? pipe = null;
+        if (key != null)
+        {
+            pipe = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+            start.ArgumentList.Add(UnlockPipeArg);
+            start.ArgumentList.Add(pipe.GetClientHandleAsString());
+        }
+
+        try
+        {
+            Process.Start(start);
+            if (pipe != null && key != null)
+            {
+                pipe.DisposeLocalCopyOfClientHandle();
+                pipe.Write(key);
+                pipe.Flush();
+            }
+        }
+        finally
+        {
+            pipe?.Dispose();
+            if (key != null) CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    /// <summary>Reads the key handed over by the previous version, if any (waits at most 5 seconds).</summary>
+    public static byte[]? ReadHandedOverKey(string[] args)
+    {
+        var i = Array.IndexOf(args, UnlockPipeArg);
+        if (i < 0 || i + 1 >= args.Length) return null;
+        try
+        {
+            using var pipe = new AnonymousPipeClientStream(PipeDirection.In, args[i + 1]);
+            var read = Task.Run(() =>
+            {
+                var key = new byte[32];
+                var got = 0;
+                while (got < key.Length)
+                {
+                    var n = pipe.Read(key, got, key.Length - got);
+                    if (n == 0) return null;
+                    got += n;
+                }
+                return key;
+            });
+            return read.Wait(TimeSpan.FromSeconds(5)) ? read.Result : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Deletes temporary browser profiles left by the login window (for example if Reprole closed
+    /// while logging in), so no login data is left lying around.
+    /// </summary>
+    public static void DeleteOldLoginProfiles()
+    {
+        _ = Task.Run(() =>
+        {
+            var folders = new List<string>();
+            try { folders.AddRange(Directory.GetDirectories(Path.GetTempPath(), "Reprole-login-*")); } catch (Exception) { }
+            try
+            {
+                var dir = Views.LoginWindow.ProfilesFolder;
+                if (Directory.Exists(dir)) folders.AddRange(Directory.GetDirectories(dir));
+            }
+            catch (Exception) { }
+            foreach (var folder in folders)
+            {
+                try
+                {
+                    // Skip a login window that's open right now (its profile is in use).
+                    if (DateTime.Now - Directory.GetLastWriteTime(folder) < TimeSpan.FromMinutes(30)) continue;
+                    Directory.Delete(folder, recursive: true);
+                }
+                catch (Exception) { }
+            }
         });
     }
 
