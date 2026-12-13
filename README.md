@@ -20,7 +20,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Window tools:** each Roblox window is named after its account, windows can be tiled in a grid, and clients you aren't using are muted.
 - **Auto-relaunch and auto-rejoin:** if a client crashes, freezes or gets disconnected, Reprole reopens it in the same game.
 - **Anti-AFK:** stops Roblox kicking idle accounts after 20 minutes.
-- **Auto-minimize:** when you switch to a client, the others are minimized so they use less GPU.
+- **Auto-minimize (optional):** when you switch to a client, the others are minimized so they use less GPU.
 - **Ban check:** shows which accounts are banned or terminated, and warns before you launch them.
 - **Totals:** a bar with total Robux, how many accounts are online or in a game, and today's playtime.
 - **Playtime:** see how long each account has been playing this session, today, and overall.
@@ -193,9 +193,9 @@ In **Settings → Anti-AFK** you can change the interval, the key (Space to jump
 
 ### Auto-minimize
 
-While two or more clients are running, switching to one minimizes the others. A minimized client stops drawing,
-so it uses far less GPU. It only happens when you switch clients, so **Arrange in grid** still works until you next click a different client.
-You can turn it off in **Settings → Roblox windows**.
+Off unless you turn it on in **Settings → Roblox windows**. While two or more clients are running, switching to one minimizes the others.
+A minimized client stops drawing, so it uses far less GPU, but only the client you're using stays on screen.
+To play several accounts side by side, leave it off. **Arrange in grid** turns it off and brings minimized windows back.
 
 ### Ban check
 
@@ -294,6 +294,8 @@ The dot next to **Multi-instance** (top right) shows its state:
 
 Things to know:
 
+- **Several clients open, but only one stays on screen:** that was **auto-minimize**, which minimized every client except the one you clicked.
+  Since 1.15.1 it's off; make sure **Settings → Roblox windows → Minimize the other clients when I switch to one** is unticked, then click **Arrange in grid**.
 - **Roblox windows opened before Reprole** are fine: Reprole removes their lock too.
 - **Keep Reprole open while you play.** Closing Reprole doesn't close your clients, but new ones opened afterwards will close the old ones.
 - If a client closes by itself right after you open another one, Reprole tells you in the status bar and the **Activity log**.

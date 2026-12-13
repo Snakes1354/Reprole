@@ -63,8 +63,14 @@ public sealed class AppSettings
     /// <summary>Reopen a client in the same game when it gets disconnected (detected from Roblox's logs).</summary>
     public bool AutoRejoinOnDisconnect { get; set; } = true;
 
-    /// <summary>Minimize the other Roblox clients when you switch to one (while 2+ are running).</summary>
-    public bool AutoMinimizeBackground { get; set; } = true;
+    /// <summary>
+    /// Minimize the other Roblox clients when you switch to one (while 2+ are running). Off by
+    /// default: it stops you having several clients on screen at once.
+    /// </summary>
+    public bool AutoMinimizeBackground { get; set; }
+
+    /// <summary>For one-off changes to saved settings when Reprole updates.</summary>
+    public int SettingsVersion { get; set; }
 
     // ----- Anti-AFK -----
 

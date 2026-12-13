@@ -51,6 +51,7 @@ internal static class Native
     public const uint WM_KEYDOWN = 0x0100;
     public const uint WM_KEYUP = 0x0101;
     public const int SW_SHOWMINNOACTIVE = 7;
+    public const int SW_SHOWNOACTIVATE = 4;
 
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);

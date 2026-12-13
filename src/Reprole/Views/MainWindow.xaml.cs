@@ -70,6 +70,17 @@ public partial class MainWindow : Window
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         _settings = Storage.LoadSettings();
+        if (_settings.SettingsVersion < 1)
+        {
+            // Auto-minimize used to be on by default, which hid every client but the one in use,
+            // so you couldn't play several side by side. Turn it off once; it can be turned back on.
+            var wasOn = _settings.AutoMinimizeBackground;
+            _settings.AutoMinimizeBackground = false;
+            _settings.SettingsVersion = 1;
+            Storage.SaveSettings(_settings);
+            if (wasOn) ActivityLog.Add(ActivityType.Info,
+                "Auto-minimize was turned off so several Roblox windows can stay on screen. Turn it back on in Settings → Roblox windows.");
+        }
         GameBox.ItemsSource = _settings.RecentPlaces.ToList();
         FavoritesBar.ItemsSource = _favorites;
         RefreshFavorites();
@@ -796,6 +807,14 @@ public partial class MainWindow : Window
             .ToList();
         if (windows.Count == 0) { SetStatus("No Roblox windows are open."); return; }
 
+        // Side by side only works if clicking one doesn't minimize the rest.
+        var stoppedMinimizing = _settings.AutoMinimizeBackground;
+        if (stoppedMinimizing)
+        {
+            _settings.AutoMinimizeBackground = false;
+            Storage.SaveSettings(_settings);
+        }
+
         var area = Native.GetWorkArea();
         int areaW = area.Right - area.Left, areaH = area.Bottom - area.Top;
         int cols, w, h;
@@ -819,9 +838,11 @@ public partial class MainWindow : Window
             int col = i % cols, row = i / cols;
             var layer = small ? row / rowsThatFit : 0;
             var r = small ? row % rowsThatFit : row;
+            if (Native.IsIconic(windows[i])) Native.ShowWindowCmd(windows[i], Native.SW_SHOWNOACTIVATE); // bring minimized ones back
             Native.MoveWindow(windows[i], area.Left + col * w + layer * 30, area.Top + r * h + layer * 30, w, h);
         }
-        SetStatus($"Arranged {windows.Count} window(s).");
+        SetStatus($"Arranged {windows.Count} window(s)." +
+                  (stoppedMinimizing ? " Auto-minimize was turned off so they stay on screen when you click between them." : ""));
     }
 
     // ----- Online status -----

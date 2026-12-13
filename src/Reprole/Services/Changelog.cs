@@ -8,6 +8,11 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 15, 1), new[]
+        {
+            "Several Roblox windows can now stay on screen together: auto-minimize (which minimized every client except the one you clicked) is now off. Turn it back on in Settings → Roblox windows if you want it.",
+            "Arrange in grid and Arrange small also bring back minimized windows, and turn auto-minimize off.",
+        }),
         new(new Version(1, 15, 0), new[]
         {
             "What's new: this window, shown after each automatic update (also in Settings → Updates).",

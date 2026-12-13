@@ -126,7 +126,7 @@
 
                 <CheckBox x:Name="MinimizeBox" Content="Minimize the other clients when I switch to one" Margin="0,0,0,4"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,16"
-                           Text="Minimized clients use much less GPU. Only while 2 or more clients are running."/>
+                           Text="Saves GPU, but only the client you're using stays on screen, so leave it off to play several side by side. Arrange in grid turns it off."/>
 
                 <TextBlock Text="ANTI-AFK" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="AntiAfkBox" Content="Stop Roblox kicking idle clients after 20 minutes" FontWeight="SemiBold"
