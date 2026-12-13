@@ -17,7 +17,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Undo remove:** removed accounts can be put back from **♻ Recently removed** for 30 days.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
-- **Window tools:** each Roblox window is named after its account, windows can be tiled in a grid, and clients you aren't using are muted.
+- **Window tools:** each Roblox window is named after its account and shows a name tag, windows are tiled side by side after launching, and clients you aren't using are muted.
 - **Auto-relaunch and auto-rejoin:** if a client crashes, freezes or gets disconnected, Reprole reopens it in the same game.
 - **Anti-AFK:** stops Roblox kicking idle accounts after 20 minutes.
 - **Auto-minimize (optional):** when you switch to a client, the others are minimized so they use less GPU.
@@ -149,6 +149,9 @@ Double-clicking an account whose login has expired offers to log in again. The u
 
 - **Window names:** every Roblox window launched from Reprole is titled with its account name (for example `MainAlt - Roblox`),
   so you can tell them apart in the taskbar and with Alt+Tab.
+- **Name tags:** a small label with the account's name sits in the top-left corner of each Roblox window, so you can tell them apart even in full screen. It ignores the mouse, so clicks go straight to the game.
+- **Auto-arrange:** after you launch accounts, Reprole waits for their windows to open and tiles all Roblox windows side by side (when 2 or more are open), as if you'd clicked **Arrange in grid**.
+- **Show window:** right-click an account and choose **Show window**, or double-click an account that's already running, to bring its Roblox window to the front (restoring it if it's minimized).
 - **⟳ Restart all clients** closes every Roblox client opened from Reprole and opens each one again in the game it was in (the same game, not necessarily the same server). Handy when clients get laggy after hours of play.
 - **Arrange in grid** tiles all Roblox windows to fill your screen. **Arrange small** makes each one 640×400 and tiles them from the top-left.
 - **Mute background clients:** while two or more clients are running, only the one you last clicked plays sound.

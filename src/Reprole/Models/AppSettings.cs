@@ -69,6 +69,12 @@ public sealed class AppSettings
     /// </summary>
     public bool AutoMinimizeBackground { get; set; }
 
+    /// <summary>Tile the Roblox windows side by side after launching accounts.</summary>
+    public bool AutoArrangeOnLaunch { get; set; } = true;
+
+    /// <summary>Show the account's name in the corner of each Roblox window.</summary>
+    public bool ShowNameTags { get; set; } = true;
+
     /// <summary>For one-off changes to saved settings when Reprole updates.</summary>
     public int SettingsVersion { get; set; }
 

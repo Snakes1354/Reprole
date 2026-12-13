@@ -243,6 +243,8 @@
                     <ListView.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="Launch" Click="OnLaunchClick" FontWeight="SemiBold"/>
+                            <MenuItem x:Name="ShowWindowMenuItem" Header="Show window" Click="OnShowWindowClick"
+                                      ToolTip="Bring this account's Roblox window to the front (double-clicking a running account does this too)"/>
                             <MenuItem Header="Join the game below" Click="OnJoinClick"/>
                             <MenuItem x:Name="JoinServerOfMenu" Header="Join server of"/>
                             <MenuItem Header="Rejoin same server" Click="OnRejoinClick"

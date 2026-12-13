@@ -8,6 +8,13 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 16, 0), new[]
+        {
+            "Auto-arrange: after launching, the Roblox windows are tiled side by side by themselves (Settings → Roblox windows).",
+            "Name tags: each Roblox window shows its account's name in the corner, even in full screen. Clicks go straight through it.",
+            "Show window: right-click an account → Show window, or double-click an account that's already running, to bring its Roblox window to the front.",
+            "Arranging windows no longer jumps between them.",
+        }),
         new(new Version(1, 15, 1), new[]
         {
             "Several Roblox windows can now stay on screen together: auto-minimize (which minimized every client except the one you clicked) is now off. Turn it back on in Settings → Roblox windows if you want it.",

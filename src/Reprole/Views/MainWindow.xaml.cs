@@ -140,6 +140,8 @@ public partial class MainWindow : Window
 
         _monitorTimer.Tick += (_, _) => MonitorClients();
         _monitorTimer.Start();
+        _tagTimer.Tick += (_, _) => UpdateNameTags();
+        _tagTimer.Start();
         MonitorClients();
 
         _presenceTimer.Tick += async (_, _) => await RefreshPresenceAsync();
@@ -180,6 +182,9 @@ public partial class MainWindow : Window
     {
         _closing = true;
         _monitorTimer.Stop();
+        _tagTimer.Stop();
+        foreach (var tag in _tags.Values) tag.CloseQuietly();
+        _tags.Clear();
         _presenceTimer.Stop();
         _updateTimer.Stop();
         _followTimer.Stop();
@@ -789,7 +794,8 @@ public partial class MainWindow : Window
     private void OnArrangeGridClick(object sender, RoutedEventArgs e) => ArrangeWindows(small: false);
     private void OnArrangeSmallClick(object sender, RoutedEventArgs e) => ArrangeWindows(small: true);
 
-    private void ArrangeWindows(bool small)
+    /// <param name="automatic">Arranged by itself after a launch (rather than by the button).</param>
+    private void ArrangeWindows(bool small, bool automatic = false)
     {
         // Reprole's clients in account-list order first, then any other Roblox windows.
         var tracked = _tracker.Clients
@@ -805,10 +811,10 @@ public partial class MainWindow : Window
             .Select(Native.FindMainWindow)
             .Where(h => h != IntPtr.Zero)
             .ToList();
-        if (windows.Count == 0) { SetStatus("No Roblox windows are open."); return; }
+        if (windows.Count == 0) { if (!automatic) SetStatus("No Roblox windows are open."); return; }
 
         // Side by side only works if clicking one doesn't minimize the rest.
-        var stoppedMinimizing = _settings.AutoMinimizeBackground;
+        var stoppedMinimizing = _settings.AutoMinimizeBackground && !automatic;
         if (stoppedMinimizing)
         {
             _settings.AutoMinimizeBackground = false;
@@ -838,10 +844,9 @@ public partial class MainWindow : Window
             int col = i % cols, row = i / cols;
             var layer = small ? row / rowsThatFit : 0;
             var r = small ? row % rowsThatFit : row;
-            if (Native.IsIconic(windows[i])) Native.ShowWindowCmd(windows[i], Native.SW_SHOWNOACTIVATE); // bring minimized ones back
             Native.MoveWindow(windows[i], area.Left + col * w + layer * 30, area.Top + r * h + layer * 30, w, h);
         }
-        SetStatus($"Arranged {windows.Count} window(s)." +
+        SetStatus($"Arranged {windows.Count} window(s){(automatic ? " side by side" : "")}." +
                   (stoppedMinimizing ? " Auto-minimize was turned off so they stay on screen when you click between them." : ""));
     }
 
@@ -1288,7 +1293,130 @@ public partial class MainWindow : Window
                 await ReloginAsync(account);
             return;
         }
+        // Already running: bring its window up instead of opening a second copy.
+        if (AccountList.SelectedItems.Count == 1 && _tracker.FindByAccount(account) != null)
+        {
+            ShowClientWindow(account);
+            return;
+        }
         await LaunchAsync(SelectedAccounts(), target: null);
+    }
+
+    private void OnShowWindowClick(object sender, RoutedEventArgs e)
+    {
+        var running = SelectedAccounts().Where(a => _tracker.FindByAccount(a) != null).ToList();
+        if (running.Count == 0)
+        {
+            SetStatus("That account's Roblox isn't open. Launch it first.");
+            return;
+        }
+        foreach (var a in running) ShowClientWindow(a); // the last one ends up in front
+    }
+
+    /// <summary>Brings an account's Roblox window to the front, restoring it if it's minimized.</summary>
+    private bool ShowClientWindow(Account account)
+    {
+        var client = _tracker.FindByAccount(account);
+        if (client == null) return false;
+        var hwnd = Native.FindMainWindow(client.Pid);
+        if (hwnd == IntPtr.Zero) hwnd = client.Window;
+        if (hwnd == IntPtr.Zero || !Native.IsWindow(hwnd))
+        {
+            SetStatus($"{account.Label}'s Roblox window isn't open yet.");
+            return false;
+        }
+        Native.BringToFront(hwnd);
+        SetStatus($"Showing {account.Label}.");
+        return true;
+    }
+
+    // ----- Name tags on Roblox windows -----
+
+    private readonly DispatcherTimer _tagTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly Dictionary<int, NameTagWindow> _tags = new();
+    private int _tagTicks;
+
+    /// <summary>Keeps a name tag on each Roblox window opened from Reprole (when turned on).</summary>
+    private void UpdateNameTags()
+    {
+        _tagTicks++;
+        try
+        {
+            var clients = _settings.ShowNameTags ? _tracker.Clients.ToList() : new List<TrackedClient>();
+            var alive = clients.Select(c => c.Pid).ToHashSet();
+            foreach (var pid in _tags.Keys.Where(p => !alive.Contains(p)).ToList())
+            {
+                _tags[pid].CloseQuietly();
+                _tags.Remove(pid);
+            }
+
+            foreach (var c in clients)
+            {
+                if (c.Window == IntPtr.Zero || !Native.IsWindow(c.Window) || !Native.IsGameWindow(c.Window))
+                {
+                    if (_tagTicks % 4 != 0) continue; // look for its game window about once a second
+                    var hwnd = Native.FindMainWindow(c.Pid);
+                    if (hwnd == IntPtr.Zero || !Native.IsGameWindow(hwnd)) continue;
+                    c.Window = hwnd;
+                }
+
+                if (_tags.TryGetValue(c.Pid, out var tag) && (tag.IsClosed || tag.Target != c.Window))
+                {
+                    tag.CloseQuietly(); // the client made a new window, or Windows closed the tag with the old one
+                    _tags.Remove(c.Pid);
+                    tag = null;
+                }
+                try
+                {
+                    if (tag == null)
+                    {
+                        tag = new NameTagWindow(c.Window);
+                        _tags[c.Pid] = tag;
+                    }
+                    tag.Update(c.Account);
+                    tag.Follow();
+                }
+                catch (Exception)
+                {
+                    // Window gone in the meantime: start again on the next tick.
+                    tag?.CloseQuietly();
+                    _tags.Remove(c.Pid);
+                }
+            }
+        }
+        catch (Exception) { /* tags are cosmetic */ }
+    }
+
+    // ----- Auto-arrange after launching -----
+
+    private int _autoArrangeRequest;
+
+    /// <summary>
+    /// After a launch, waits for the new clients' game windows to open (and any other launch to
+    /// finish), then tiles all Roblox windows side by side.
+    /// </summary>
+    private async Task AutoArrangeAfterLaunchAsync(List<Account> launched)
+    {
+        if (!_settings.AutoArrangeOnLaunch || launched.Count == 0) return;
+        var request = ++_autoArrangeRequest; // only the latest request arranges
+
+        for (var i = 0; i < 60 && !_closing; i++)
+        {
+            var ready = launched.All(a =>
+            {
+                var c = _tracker.FindByAccount(a);
+                if (c == null) return false;
+                var hwnd = Native.FindMainWindow(c.Pid);
+                return hwnd != IntPtr.Zero && Native.IsGameWindow(hwnd);
+            });
+            if (ready) break;
+            await Task.Delay(1000);
+        }
+        await Task.Delay(3000); // let Roblox finish sizing its new window
+        for (var i = 0; i < 120 && _busy && !_closing; i++) await Task.Delay(1000);
+        if (_closing || request != _autoArrangeRequest || !_settings.AutoArrangeOnLaunch) return;
+        if (RunningClientIds().Count < 2) return; // one window: leave it as it is
+        ArrangeWindows(small: false, automatic: true);
     }
 
     private async void OnJoinClick(object sender, RoutedEventArgs e) =>
@@ -1804,7 +1932,12 @@ public partial class MainWindow : Window
     private async Task<int> LaunchCoreAsync(List<Account> accounts, JoinTarget? target)
     {
         ShowStopButton(accounts.Count > 1);
-        try { return await LaunchAccountsAsync(accounts, target); }
+        try
+        {
+            var failed = await LaunchAccountsAsync(accounts, target);
+            _ = AutoArrangeAfterLaunchAsync(accounts.Where(a => a.Status is "Launched" or "Joined game").ToList());
+            return failed;
+        }
         finally { ShowStopButton(false); }
     }
 
@@ -2919,6 +3052,7 @@ public partial class MainWindow : Window
     private void OnAccountMenuOpening(object sender, System.Windows.Controls.ContextMenuEventArgs e)
     {
         var selected = SelectedAccounts();
+        ShowWindowMenuItem.IsEnabled = selected.Any(a => _tracker.FindByAccount(a) != null);
         LowGfxMenuItem.IsChecked = selected.Count > 0 && selected.All(a => a.LowGraphics);
         PinMenuItem.IsChecked = selected.Count > 0 && selected.All(a => a.PinOnTop);
         MainMenuItem.IsChecked = selected.Count == 1 && selected[0].UserId == _settings.MainAccountId;

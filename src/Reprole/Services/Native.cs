@@ -163,8 +163,55 @@ internal static class Native
 
     public static void MoveWindow(IntPtr hwnd, int x, int y, int width, int height)
     {
-        ShowWindow(hwnd, SW_RESTORE);
+        // Un-minimize / un-maximize without switching to it (so arranging doesn't jump between windows).
+        if (IsIconic(hwnd) || IsZoomed(hwnd)) ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
+
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+
+    /// <summary>Restores a window if it's minimized and brings it to the front.</summary>
+    public static void BringToFront(IntPtr hwnd)
+    {
+        if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+        ForceForeground(hwnd);
+    }
+
+    /// <summary>Whether a window is shown on screen (visible and not minimized).</summary>
+    public static bool IsOnScreen(IntPtr hwnd) => IsWindow(hwnd) && IsWindowVisible(hwnd) && !IsIconic(hwnd);
+
+    /// <summary>Whether this is Roblox's game window (not a splash or dialog).</summary>
+    public static bool IsGameWindow(IntPtr hwnd)
+    {
+        var cls = new StringBuilder(64);
+        GetClassName(hwnd, cls, cls.Capacity);
+        return cls.ToString() == "WINDOWSCLIENT";
+    }
+
+    /// <summary>The top-left corner of a window's inside (below the title bar), in screen pixels.</summary>
+    public static (int X, int Y) ClientOrigin(IntPtr hwnd)
+    {
+        var p = new POINT();
+        ClientToScreen(hwnd, ref p);
+        return (p.X, p.Y);
+    }
+
+    /// <summary>Moves a window without resizing, activating or changing which window is in front.</summary>
+    public static void PlaceWindow(IntPtr hwnd, int x, int y) =>
+        SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x0001 | SWP_NOZORDER | SWP_NOACTIVATE); // NOSIZE
+
+    /// <summary>Makes a window ignore the mouse, stay out of Alt+Tab and the taskbar, and never take focus.</summary>
+    public static void MakeOverlay(IntPtr hwnd)
+    {
+        const int GWL_EXSTYLE = -20;
+        const long WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x08000000;
+        var style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+        SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(style | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE));
     }
 
     /// <summary>The primary screen's area without the taskbar, in pixels.</summary>

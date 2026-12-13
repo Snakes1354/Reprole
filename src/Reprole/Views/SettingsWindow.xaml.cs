@@ -38,6 +38,8 @@ public partial class SettingsWindow : Window
         OnOptimizeClick(this, null!);
 
         NameWindowsBox.IsChecked = settings.NameClientWindows;
+        NameTagsBox.IsChecked = settings.ShowNameTags;
+        AutoArrangeBox.IsChecked = settings.AutoArrangeOnLaunch;
         MuteBox.IsChecked = settings.MuteBackgroundClients;
         RelaunchBox.IsChecked = settings.AutoRelaunchOnCrash;
         PresenceBox.IsChecked = settings.ShowOnlineStatus;
@@ -148,6 +150,8 @@ public partial class SettingsWindow : Window
         _settings.BoostActiveClient = BoostBox.IsChecked == true;
         _settings.BackgroundCpuLimitPercent = (int)CpuSlider.Value;
         _settings.NameClientWindows = NameWindowsBox.IsChecked == true;
+        _settings.ShowNameTags = NameTagsBox.IsChecked == true;
+        _settings.AutoArrangeOnLaunch = AutoArrangeBox.IsChecked == true;
         _settings.MuteBackgroundClients = MuteBox.IsChecked == true;
         _settings.AutoRelaunchOnCrash = RelaunchBox.IsChecked == true;
         _settings.ShowOnlineStatus = PresenceBox.IsChecked == true;

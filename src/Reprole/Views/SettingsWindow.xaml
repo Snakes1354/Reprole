@@ -98,6 +98,10 @@
 
                 <TextBlock Text="ROBLOX WINDOWS" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="NameWindowsBox" Content="Name each Roblox window after its account" Margin="0,0,0,6"/>
+                <CheckBox x:Name="NameTagsBox" Content="Show a name tag in the corner of each Roblox window" Margin="0,0,0,6"
+                          ToolTip="A small label with the account's name, so you can tell windows apart even in full screen. Clicks go through it."/>
+                <CheckBox x:Name="AutoArrangeBox" Content="Arrange the windows side by side after launching" Margin="0,0,0,6"
+                          ToolTip="Like clicking Arrange in grid once the new windows have opened (when 2 or more are open)"/>
                 <CheckBox x:Name="MuteBox" Content="Mute the clients I'm not using" Margin="0,0,0,6"/>
                 <CheckBox x:Name="RelaunchBox" Content="Relaunch a client automatically if it crashes" Margin="0,0,0,6"/>
                 <CheckBox x:Name="RejoinBox" Content="Rejoin automatically if a client gets disconnected" Margin="0,0,0,6"/>
