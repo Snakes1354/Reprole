@@ -29,6 +29,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _presenceTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly Dictionary<long, List<DateTime>> _relaunches = new();
+    private readonly Dictionary<long, DateTime> _limitWarned = new();
+    private readonly HashSet<int> _limitClosed = new();
     private string _muteState = "";
     private int _monitorTicks;
     private bool _titlesNamed;
@@ -259,6 +261,7 @@ public partial class MainWindow : Window
             catch (Exception) { /* keep monitoring */ }
 
             AccruePlaytime();
+            if (_monitorTicks % 5 == 0) EnforceDailyLimits();
             if (_monitorTicks % 60 == 0 && _tracker.Clients.Any())
             {
                 Storage.SaveClients(_tracker.Snapshot());
@@ -399,9 +402,38 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Warns 5 minutes before an account's daily playtime limit, then closes its client.</summary>
+    private void EnforceDailyLimits()
+    {
+        foreach (var client in _tracker.Clients.ToList())
+        {
+            var account = client.Account;
+            if (account.TimeLeftToday is not { } left) continue;
+
+            if (account.LimitReached)
+            {
+                if (!_limitClosed.Add(client.Pid)) continue;
+                ClientTracker.Close(client);
+                account.Status = "Daily limit reached";
+                var msg = $"Daily playtime limit of {account.DailyLimitMinutes} min reached, so Reprole closed the client.";
+                SetStatus($"{account.Label}: {msg}");
+                ActivityLog.Add(ActivityType.Info, msg, account);
+            }
+            else if (left <= TimeSpan.FromMinutes(5) &&
+                     (!_limitWarned.TryGetValue(account.UserId, out var day) || day != DateTime.Today))
+            {
+                _limitWarned[account.UserId] = DateTime.Today;
+                var msg = $"About {Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} min of today's playtime left. The client will close when it runs out.";
+                SetStatus($"{account.Label}: {msg}");
+                ActivityLog.Add(ActivityType.Info, msg, account);
+            }
+        }
+    }
+
     private async void OnClientExited(TrackedClient client, uint exitCode)
     {
         var account = client.Account;
+        _limitClosed.Remove(client.Pid);
         var delta = DateTime.Now - client.LastAccrual;
         if (delta > TimeSpan.Zero) account.AddPlaytime(delta);
         if (_tracker.FindByAccount(account) == null) account.SessionStart = null;
@@ -409,7 +441,7 @@ public partial class MainWindow : Window
         Save();
 
         var crashed = !client.CloseRequested && exitCode != 0;
-        account.Status = crashed ? "Crashed" : "Closed";
+        account.Status = crashed ? "Crashed" : account.LimitReached ? "Daily limit reached" : "Closed";
         if (!GraphicsProfile.For(account, _settings).IsNormal) _ = RestoreGraphicsLaterAsync();
 
         // A client that quietly closes right after another one was launched means Roblox's
@@ -1497,6 +1529,16 @@ public partial class MainWindow : Window
     private async Task LaunchAsync(List<Account> accounts, JoinTarget? target, bool interactive = true)
     {
         if (accounts.Count == 0 || _busy) return;
+
+        var overLimit = accounts.Where(a => a.LimitReached).ToList();
+        if (overLimit.Count > 0)
+        {
+            foreach (var a in overLimit) a.Status = "Daily limit reached";
+            accounts = accounts.Except(overLimit).ToList();
+            SetStatus($"{string.Join(", ", overLimit.Select(a => a.Label))} used up today's playtime limit and won't be launched.");
+            if (accounts.Count == 0) return;
+        }
+
         if (interactive)
         {
             if (await ConfirmLaunchAsync(accounts) is not { } ok) return;

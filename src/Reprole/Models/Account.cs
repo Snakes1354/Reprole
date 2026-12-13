@@ -175,6 +175,28 @@ public sealed class Account : INotifyPropertyChanged
     // ----- Playtime (time with a client open) -----
 
     public double PlaytimeTotalSeconds { get; set; }
+
+    private int _dailyLimitMinutes;
+
+    /// <summary>Most minutes this account may play per day; 0 = no limit.</summary>
+    public int DailyLimitMinutes
+    {
+        get => _dailyLimitMinutes;
+        set { _dailyLimitMinutes = Math.Max(0, value); RefreshPlaytime(); }
+    }
+
+    [JsonIgnore]
+    public double TodaySeconds => PlaytimeDay == DateTime.Today ? PlaytimeTodaySeconds : 0;
+
+    /// <summary>True when the account has a daily limit and has used it up today.</summary>
+    [JsonIgnore]
+    public bool LimitReached => DailyLimitMinutes > 0 && TodaySeconds >= DailyLimitMinutes * 60;
+
+    /// <summary>Time left today under the daily limit, or null when there is no limit.</summary>
+    [JsonIgnore]
+    public TimeSpan? TimeLeftToday => DailyLimitMinutes > 0
+        ? TimeSpan.FromSeconds(Math.Max(0, DailyLimitMinutes * 60 - TodaySeconds))
+        : null;
     public double PlaytimeTodaySeconds { get; set; }
     public DateTime PlaytimeDay { get; set; } = DateTime.Today;
 
@@ -204,8 +226,8 @@ public sealed class Account : INotifyPropertyChanged
     {
         get
         {
-            var today = PlaytimeDay == DateTime.Today ? PlaytimeTodaySeconds : 0;
-            var todayText = $"today {FormatDuration(TimeSpan.FromSeconds(today))}";
+            var todayText = $"today {FormatDuration(TimeSpan.FromSeconds(TodaySeconds))}";
+            if (DailyLimitMinutes > 0) todayText += $" / {FormatDuration(TimeSpan.FromMinutes(DailyLimitMinutes))}";
             return SessionStart is { } start
                 ? $"▶ {FormatDuration(DateTime.Now - start)} · {todayText}"
                 : todayText;
@@ -216,7 +238,8 @@ public sealed class Account : INotifyPropertyChanged
     public string PlaytimeTooltip =>
         $"Current session: {(SessionStart is { } s ? FormatDuration(DateTime.Now - s) : "not running")}\n" +
         $"Today: {FormatDuration(TimeSpan.FromSeconds(PlaytimeDay == DateTime.Today ? PlaytimeTodaySeconds : 0))}\n" +
-        $"Total: {FormatDuration(TimeSpan.FromSeconds(PlaytimeTotalSeconds))}";
+        $"Total: {FormatDuration(TimeSpan.FromSeconds(PlaytimeTotalSeconds))}" +
+        (TimeLeftToday is { } left ? $"\nDaily limit: {FormatDuration(TimeSpan.FromMinutes(DailyLimitMinutes))} ({FormatDuration(left)} left)" : "");
 
     public void RefreshPlaytime()
     {

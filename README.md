@@ -24,6 +24,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Ban check:** shows which accounts are banned or terminated, and warns before you launch them.
 - **Totals:** a bar with total Robux, how many accounts are online or in a game, and today's playtime.
 - **Playtime:** see how long each account has been playing this session, today, and overall.
+- **Daily playtime limits:** give an account a daily time limit and Reprole closes its client when the time is up.
 - **Notes and colour tags:** label accounts so you can tell them apart at a glance.
 - **Dark mode**, an **activity log**, and **Discord notifications** for crashes, disconnects and expired logins.
 - **Online status:** see whether each account is offline, online, or in a game, and which one.
@@ -133,7 +134,7 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 | **🧹 Clean up…** | Finds accounts whose login has expired or that are banned and removes the ones you tick |
 | Add via cookie | Adds an account from a pasted `.ROBLOSECURITY` cookie. |
 | Import cookies from file | Adds many accounts at once from a text file with one cookie per line (`user:pass:cookie` lines work too). |
-| Edit details | Sets an account's nickname, note, colour tag and launch order. Notes are shown under the name and are searchable. Select several accounts to give them the same note or colour, or to number them 1, 2, 3… in list order. |
+| Edit details | Sets an account's nickname, note, colour tag, daily playtime limit and launch order. Notes are shown under the name and are searchable. Select several accounts to give them the same note, colour or playtime limit, or to number them 1, 2, 3… in list order. |
 | Check login | Checks that the saved logins still work. |
 | Remove | Removes an account from Reprole (the Roblox account itself is not deleted). It stays in **♻ Recently removed** for 30 days. |
 | Close all Roblox | Closes every running Roblox client. |
@@ -167,6 +168,11 @@ it recognises clients that are still open and keeps tracking them.
 
 The **Playtime** column shows the current session (▶) and today's total. Hover over it to see the overall total.
 Playtime counts time with a client open from Reprole.
+
+To cap how long an account plays each day, open **Edit details** and set a **Daily playtime limit** in minutes.
+The Playtime column then shows today's time against the limit (for example `today 45m / 1h 00m`).
+Five minutes before the limit, Reprole shows a warning in the status bar and the activity log. When the time runs out,
+it closes that account's client and won't launch or relaunch it again until the next day. Set the limit to 0 to remove it.
 
 ### Discord notifications
 

@@ -43,6 +43,11 @@
                    Visibility="Collapsed" Text="These accounts have different notes. Type here to give them all the same note, or leave it empty to keep each one's."/>
         <Border Height="10"/>
 
+        <TextBlock Text="Daily playtime limit (minutes, 0 = no limit)" Margin="0,0,0,4"/>
+        <TextBox x:Name="LimitBox" Padding="6,5" Margin="0,0,0,4" Width="90" HorizontalAlignment="Left"/>
+        <TextBlock Text="When it's used up, Reprole closes the account's client and won't launch it again until tomorrow."
+                   TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,0,0,12"/>
+
         <TextBlock Text="Colour tag" Margin="0,0,0,6"/>
         <WrapPanel x:Name="Swatches" Margin="0,0,0,2"/>
         <TextBlock x:Name="ColorHint" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap"

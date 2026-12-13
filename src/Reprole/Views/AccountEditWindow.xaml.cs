@@ -5,7 +5,7 @@ using Reprole.Models;
 
 namespace Reprole.Views;
 
-/// <summary>Edits the nickname, note, colour tag and launch order of one account, or of several at once.</summary>
+/// <summary>Edits the nickname, note, colour tag, daily playtime limit and launch order of one account, or of several at once.</summary>
 public partial class AccountEditWindow : Window
 {
     public static readonly (string Name, string Hex)[] Colors =
@@ -18,6 +18,7 @@ public partial class AccountEditWindow : Window
     private readonly bool _many;
     private readonly string _initialNote;
     private readonly string _initialOrder;
+    private readonly string _initialLimit;
     private string? _color; // null: leave each account's colour as it is
 
     public AccountEditWindow(Account account) : this(new[] { account }) { }
@@ -60,6 +61,10 @@ public partial class AccountEditWindow : Window
         _initialOrder = sameOrder && first.HasLaunchOrder ? first.LaunchOrder.ToString() : "";
         OrderBox.Text = _initialOrder;
 
+        var sameLimit = accounts.All(a => a.DailyLimitMinutes == first.DailyLimitMinutes);
+        _initialLimit = sameLimit ? first.DailyLimitMinutes.ToString() : "";
+        LimitBox.Text = _initialLimit;
+
         foreach (var (name, hex) in Colors)
         {
             var swatch = new RadioButton
@@ -97,6 +102,18 @@ public partial class AccountEditWindow : Window
             return;
         }
 
+        var limitText = LimitBox.Text.Trim();
+        var changeLimit = !_many || limitText != _initialLimit;
+        var limit = 0;
+        if (changeLimit && limitText != "" && (!int.TryParse(limitText, out limit) || limit < 0 || limit > 24 * 60))
+        {
+            MessageBox.Show(this, "Enter the daily limit in minutes, from 0 (no limit) to 1440.", "Daily playtime limit",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            LimitBox.Focus();
+            LimitBox.SelectAll();
+            return;
+        }
+
         var note = NoteBox.Text.Trim();
         var changeNote = !_many || note != _initialNote.Trim();
         var changeOrder = !_many || orderText != _initialOrder;
@@ -107,6 +124,7 @@ public partial class AccountEditWindow : Window
             if (!_many) a.Alias = AliasBox.Text.Trim();
             if (changeNote) a.Note = note;
             if (_color != null) a.Color = _color;
+            if (changeLimit) a.DailyLimitMinutes = limit;
             if (NumberBox.IsChecked == true) a.LaunchOrder = i + 1;
             else if (changeOrder) a.LaunchOrder = order;
         }
