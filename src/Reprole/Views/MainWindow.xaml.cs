@@ -31,6 +31,8 @@ public partial class MainWindow : Window
     private int _monitorTicks;
     private bool _titlesNamed;
     private bool _closing;
+    private DateTime _lastLaunchAt = DateTime.MinValue;
+    private bool _warnedSingleInstance;
     private UpdateInfo? _update;
     private bool _busy;
 
@@ -64,6 +66,7 @@ public partial class MainWindow : Window
         }
 
         if (_settings.MultiInstanceEnabled) SetMultiInstance(true, quiet: true);
+        UpdateMultiInstanceUi();
         UpdateUi();
 
         _perf = new PerformanceManager(_settings);
@@ -118,6 +121,13 @@ public partial class MainWindow : Window
         try
         {
             _monitorTicks++;
+
+            if (MultiInstance.State == MultiInstanceState.Waiting && processes.Length == 0 && MultiInstance.TryActivate())
+            {
+                UpdateMultiInstanceUi();
+                SetStatus("Multi-instance is on now: you can open as many Roblox clients as you like.");
+                ActivityLog.Add(ActivityType.Info, "Multi-instance turned on.");
+            }
 
             try
             {
@@ -209,6 +219,22 @@ public partial class MainWindow : Window
 
         var crashed = !client.CloseRequested && exitCode != 0;
         account.Status = crashed ? "Crashed" : "Closed";
+
+        // A client that quietly closes right after another one was launched means Roblox's
+        // single-instance check still won.
+        if (!client.CloseRequested && exitCode == 0 && _lastLaunchAt > client.StartTime &&
+            DateTime.Now - _lastLaunchAt < TimeSpan.FromSeconds(30) && !_warnedSingleInstance)
+        {
+            _warnedSingleInstance = true;
+            account.Status = "Closed by Roblox";
+            var msg = MultiInstance.IsEnabled
+                ? "Roblox closed this client when the next one opened, even though multi-instance is on. " +
+                  "A Roblox update may have changed how it blocks extra clients; check for a Reprole update."
+                : "Roblox closed this client when the next one opened. Turn on multi-instance (top right) " +
+                  "and close all Roblox windows first.";
+            ActivityLog.Add(ActivityType.Error, msg, account);
+            SetStatus(msg);
+        }
         if (!crashed || _closing) return;
 
         ActivityLog.Add(ActivityType.Crash, $"Client crashed (exit code 0x{exitCode:X}).", account);
@@ -261,7 +287,7 @@ public partial class MainWindow : Window
 
         ActivityLog.Add(ActivityType.Relaunch,
             target == null ? $"Relaunched after it {what}." : $"Rejoining place {target.PlaceId} after it {what}.", account);
-        await LaunchAsync(new List<Account> { account }, target);
+        await LaunchAsync(new List<Account> { account }, target, interactive: false);
     }
 
     private void OnCloseClientClick(object sender, RoutedEventArgs e)
@@ -381,7 +407,7 @@ public partial class MainWindow : Window
     private void OnMultiToggleClick(object sender, RoutedEventArgs e)
     {
         SetMultiInstance(MultiToggle.IsChecked == true, quiet: false);
-        _settings.MultiInstanceEnabled = MultiInstance.IsEnabled;
+        _settings.MultiInstanceEnabled = MultiInstance.State != MultiInstanceState.Off;
         Storage.SaveSettings(_settings);
     }
 
@@ -389,23 +415,120 @@ public partial class MainWindow : Window
     {
         if (on)
         {
-            if (!MultiInstance.Enable())
+            if (MultiInstance.Enable())
             {
-                var msg = "Roblox is already running, so multi-instance can't be turned on yet.\n\n" +
-                          "Close every Roblox window (or use “Close all Roblox”) and then turn it on.";
-                if (quiet) SetStatus("Multi-instance is off: close Roblox, then turn it on.");
-                else MessageBox.Show(this, msg, "Reprole", MessageBoxButton.OK, MessageBoxImage.Information);
+                SetStatus("Multi-instance on: you can open as many Roblox clients as you like.");
             }
-            else SetStatus("Multi-instance on: you can open as many Roblox clients as you like.");
+            else if (quiet)
+            {
+                SetStatus("Multi-instance is waiting: close the Roblox window(s) that were open before Reprole.");
+            }
+            else
+            {
+                var r = MessageBox.Show(this,
+                    "Roblox was already open before Reprole started, so multi-instance can't take over yet.\n\n" +
+                    "Close all Roblox windows now? Multi-instance turns on as soon as they're closed.",
+                    "Multi-instance", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (r == MessageBoxResult.Yes) _ = CloseAllAndActivateAsync();
+                else SetStatus("Multi-instance is waiting: it turns on once every Roblox window is closed.");
+            }
         }
         else
         {
             MultiInstance.Disable();
             SetStatus("Multi-instance off: opening a new client will close the previous one.");
         }
+        UpdateMultiInstanceUi();
+    }
 
-        MultiToggle.IsChecked = MultiInstance.IsEnabled;
-        MultiDot.Fill = MultiInstance.IsEnabled ? Brushes.LimeGreen : Brushes.Gray;
+    private void UpdateMultiInstanceUi()
+    {
+        var state = MultiInstance.State;
+        MultiToggle.IsChecked = state != MultiInstanceState.Off;
+        MultiDot.Fill = state switch
+        {
+            MultiInstanceState.On => Brushes.LimeGreen,
+            MultiInstanceState.Waiting => Brushes.Orange,
+            _ => Brushes.Gray
+        };
+        MultiToggle.ToolTip = MultiDot.ToolTip = state switch
+        {
+            MultiInstanceState.On => "Multi-instance is on: open as many Roblox clients as you like.",
+            MultiInstanceState.Waiting => "Waiting: a Roblox window opened before Reprole is blocking multi-instance. Close it and this turns green.",
+            _ => "Multi-instance is off: each new client closes the previous one."
+        };
+    }
+
+    /// <summary>Closes every Roblox client, waits for them to exit, then takes the multi-instance lock.</summary>
+    private async Task<bool> CloseAllAndActivateAsync()
+    {
+        _tracker.MarkAllCloseRequested();
+        foreach (var p in MultiInstance.RunningClients())
+        {
+            try { p.Kill(); } catch (Exception) { }
+            p.Dispose();
+        }
+
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(500);
+            var left = MultiInstance.RunningClients();
+            var any = left.Length > 0;
+            foreach (var p in left) p.Dispose();
+            if (!any && MultiInstance.TryActivate()) break;
+        }
+
+        UpdateMultiInstanceUi();
+        if (MultiInstance.IsEnabled)
+        {
+            SetStatus("Multi-instance on: you can open as many Roblox clients as you like.");
+            ActivityLog.Add(ActivityType.Info, "Multi-instance turned on after closing Roblox.");
+            return true;
+        }
+        SetStatus("Multi-instance still couldn't turn on. Check Task Manager for leftover Roblox processes.");
+        return false;
+    }
+
+    /// <summary>
+    /// Makes sure multi-instance is working before launching. Returns false if the user cancelled.
+    /// </summary>
+    private async Task<bool> EnsureMultiInstanceAsync(int launching)
+    {
+        var running = MultiInstance.RunningClients();
+        var runningCount = running.Length;
+        foreach (var p in running) p.Dispose();
+
+        // Off, and this launch would close something: offer to turn it on.
+        if (MultiInstance.State == MultiInstanceState.Off && (launching > 1 || runningCount > 0))
+        {
+            var r = MessageBox.Show(this,
+                "Multi-instance is off, so each new client will close the one before it.\n\nTurn multi-instance on?",
+                "Multi-instance", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (r == MessageBoxResult.Cancel) return false;
+            if (r == MessageBoxResult.No) return true;
+            MultiInstance.Enable();
+            _settings.MultiInstanceEnabled = true;
+            Storage.SaveSettings(_settings);
+            UpdateMultiInstanceUi();
+        }
+
+        if (MultiInstance.State != MultiInstanceState.Waiting || MultiInstance.TryActivate())
+        {
+            UpdateMultiInstanceUi();
+            return true;
+        }
+
+        // Waiting: a client opened before Reprole is holding Roblox's lock.
+        var answer = MessageBox.Show(this,
+            "A Roblox window that was open before Reprole is blocking multi-instance, so a new client " +
+            "would close it.\n\n" +
+            "Yes: close all Roblox windows, then launch (recommended)\n" +
+            "No: launch anyway\n" +
+            "Cancel: don't launch",
+            "Multi-instance", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+        if (answer == MessageBoxResult.Cancel) return false;
+        if (answer == MessageBoxResult.Yes) await CloseAllAndActivateAsync();
+        return true;
     }
 
     // ----- Launching -----
@@ -650,17 +773,12 @@ public partial class MainWindow : Window
         await JoinAsync(GameBox.Text.Trim(), JobIdBox.Text, gameName: null);
     }
 
-    private async Task LaunchAsync(List<Account> accounts, JoinTarget? target)
+    /// <param name="interactive">False for automatic relaunches: no questions are asked.</param>
+    private async Task LaunchAsync(List<Account> accounts, JoinTarget? target, bool interactive = true)
     {
         if (accounts.Count == 0 || _busy) return;
-
-        if (accounts.Count > 1 && !MultiInstance.IsEnabled)
-        {
-            var r = MessageBox.Show(this,
-                "Multi-instance is off, so each new client will close the one before it.\n\nLaunch anyway?",
-                "Reprole", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (r != MessageBoxResult.Yes) return;
-        }
+        if (interactive) { if (!await EnsureMultiInstanceAsync(accounts.Count)) return; }
+        else MultiInstance.TryActivate();
 
         SetBusy(true);
         var failed = 0;
@@ -673,6 +791,7 @@ public partial class MainWindow : Window
                 SetStatus($"Launching {account.Label} ({i + 1}/{accounts.Count})…");
                 try
                 {
+                    _lastLaunchAt = DateTime.Now;
                     var trackerId = await RobloxLauncher.LaunchAsync(account, target);
                     _tracker.RegisterLaunch(account, trackerId, target);
                     account.LastLaunched = DateTime.Now;

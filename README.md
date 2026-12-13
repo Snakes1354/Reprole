@@ -139,9 +139,29 @@ The backup is encrypted with AES-256, and only that password opens it.
 
 ## How it works
 
-- **Multi-instance:** when Roblox starts, it creates a lock (`ROBLOX_singletonMutex` / `ROBLOX_singletonEvent`) that allows only one client at a time. Reprole creates and holds that lock first, so each new client starts alongside the others.
+- **Multi-instance:** when Roblox starts, it creates a named lock (`ROBLOX_singletonEvent`, and `ROBLOX_singletonMutex` in older versions)
+  that allows only one client at a time. Reprole takes both names first, so Roblox can't create its lock and each new client starts alongside the others.
 - **Launching:** Reprole uses the saved login to get a one-time authentication ticket from `auth.roblox.com`, then starts the Roblox player with it, the same way the website's Play button does.
 - **Storage:** accounts are kept in `%APPDATA%\Reprole\accounts.dat`, encrypted with Windows DPAPI. Only your Windows user on this PC can decrypt the file.
+
+## Troubleshooting multi-instance
+
+The dot next to **Multi-instance** (top right) shows its state:
+
+| Dot | Meaning |
+| --- | --- |
+| Green | On: open as many clients as you like. |
+| Orange | Waiting: a Roblox window that was open **before** Reprole started is blocking it. Close that window (or click **Close all Roblox**) and the dot turns green on its own. |
+| Grey | Off: each new client closes the previous one. Tick the box to turn it on. |
+
+Things to know:
+
+- **Start Reprole before Roblox.** If Roblox is already open, Reprole offers to close it when you launch.
+- **Keep Reprole open while you play.** Closing Reprole doesn't close your clients, but new ones opened afterwards will close the old ones.
+- If a client closes by itself right after you open another one, Reprole tells you in the status bar and the **Activity log**.
+  That means Roblox still enforced one client at a time, usually because a Roblox update changed how it does that. Check for a newer Reprole.
+- The Microsoft Store version of Roblox isn't supported. Install Roblox from roblox.com.
+- Other multi-instance tools (for example Bloxstrap's multi-instance setting) can run alongside Reprole.
 
 ## Security
 
