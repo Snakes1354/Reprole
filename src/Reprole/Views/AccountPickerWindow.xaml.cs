@@ -28,12 +28,21 @@ public partial class AccountPickerWindow : Window
 
     public List<Account> Picked => _items.Where(i => i.IsChecked).Select(i => i.Account).ToList();
 
+    /// <summary>True when the extra button (if any) was clicked instead of the main one.</summary>
+    public bool ExtraChosen { get; private set; }
+
     public AccountPickerWindow(IEnumerable<Account> accounts, ICollection<long> preselected, string gameName,
-        string? header = null, string? okText = null, Func<Account, string>? describe = null)
+        string? header = null, string? okText = null, Func<Account, string>? describe = null, string? extraText = null)
     {
         InitializeComponent();
         Header.Text = header ?? $"Which accounts should join {gameName}?";
         if (okText != null) OkButton.Content = okText;
+        if (extraText != null)
+        {
+            ExtraButton.Content = extraText;
+            ExtraButton.Visibility = Visibility.Visible;
+            Width = 500;
+        }
         _items = accounts.Select(a => new Item
         {
             Account = a,
@@ -45,6 +54,17 @@ public partial class AccountPickerWindow : Window
 
     private void OnAllClick(object sender, RoutedEventArgs e) { foreach (var i in _items) i.IsChecked = true; }
     private void OnNoneClick(object sender, RoutedEventArgs e) { foreach (var i in _items) i.IsChecked = false; }
+
+    private void OnExtraClick(object sender, RoutedEventArgs e)
+    {
+        if (Picked.Count == 0)
+        {
+            MessageBox.Show(this, "Tick at least one account.", "Which accounts?");
+            return;
+        }
+        ExtraChosen = true;
+        DialogResult = true;
+    }
 
     private void OnOkClick(object sender, RoutedEventArgs e)
     {

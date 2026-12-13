@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using System.Windows.Media;
 
 namespace Reprole.Models;
 
@@ -249,6 +250,33 @@ public sealed class Account : INotifyPropertyChanged
         set { _avatarUrl = value; OnChanged(); }
     }
 
+    private ImageSource? _avatarImage;
+
+    /// <summary>Headshot picture, from the local cache or freshly downloaded (not saved).</summary>
+    [JsonIgnore]
+    public ImageSource? AvatarImage
+    {
+        get => _avatarImage;
+        set { _avatarImage = value; OnChanged(); OnChanged(nameof(HasAvatar)); OnChanged(nameof(HasNoAvatar)); }
+    }
+
+    [JsonIgnore] public bool HasAvatar => _avatarImage != null;
+    [JsonIgnore] public bool HasNoAvatar => _avatarImage == null;
+
+    /// <summary>First letter of the name, shown when there's no picture.</summary>
+    [JsonIgnore]
+    public string Initial
+    {
+        get
+        {
+            var label = Label.TrimStart();
+            return label.Length == 0 ? "?" : char.ToUpperInvariant(label[0]).ToString();
+        }
+    }
+
+    /// <summary>When the account was removed (it stays in "Recently removed" for a while). Null for normal accounts.</summary>
+    public DateTime? RemovedAt { get; set; }
+
     /// <summary>Robux balance (loaded when the login is checked, not saved).</summary>
     [JsonIgnore]
     public long? Robux
@@ -288,6 +316,9 @@ public sealed class Account : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    private void OnChanged([CallerMemberName] string? name = null) =>
+    private void OnChanged([CallerMemberName] string? name = null)
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        if (name == nameof(Label)) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Initial)));
+    }
 }

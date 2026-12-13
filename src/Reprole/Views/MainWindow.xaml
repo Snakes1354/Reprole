@@ -170,6 +170,8 @@
                             ToolTip="Log in again to every account whose login expired, one after another"/>
                     <Button Content="🤝  Friend my accounts…" Click="OnFriendAccountsClick"
                             ToolTip="Make your accounts (the selected ones, or all) friends with each other so they can always join each other"/>
+                    <Button Content="♻  Recently removed…" Click="OnRecentlyRemovedClick"
+                            ToolTip="Put back accounts you removed in the last 30 days"/>
                     <Button Content="🧹  Clean up…" Click="OnCleanUpClick"
                             ToolTip="Remove accounts whose login has expired or that are banned"/>
                     <TextBlock Text="WINDOWS" Style="{StaticResource SectionLabel}"/>
@@ -280,12 +282,25 @@
                                                 </Border.Style>
                                             </Border>
                                             <Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource AvatarBg}"
-                                                    Margin="0,2,10,2">
+                                                    Margin="0,2,10,2"
+                                                    ToolTipService.IsEnabled="{Binding HasAvatar}" ToolTipService.InitialShowDelay="300">
                                                 <Border.Clip>
                                                     <EllipseGeometry Center="16,16" RadiusX="16" RadiusY="16"/>
                                                 </Border.Clip>
-                                                <Image Source="{Binding AvatarUrl, TargetNullValue={x:Null}}"
-                                                       Stretch="UniformToFill"/>
+                                                <Border.ToolTip>
+                                                    <ToolTip Padding="4">
+                                                        <Image Source="{Binding AvatarImage}" Width="150" Height="150"
+                                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    </ToolTip>
+                                                </Border.ToolTip>
+                                                <Grid>
+                                                    <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" FontSize="14"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource Muted}"
+                                                               Visibility="{Binding HasNoAvatar, Converter={StaticResource BoolToVisibility}}"/>
+                                                    <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                </Grid>
                                             </Border>
                                             <StackPanel VerticalAlignment="Center" MaxWidth="200">
                                                 <StackPanel Orientation="Horizontal">

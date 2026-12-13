@@ -48,6 +48,12 @@ public sealed class AppSettings
     /// <summary>Reopen a client for the same account and game if it crashes.</summary>
     public bool AutoRelaunchOnCrash { get; set; } = true;
 
+    /// <summary>Close and relaunch a client whose window has been "Not responding" for <see cref="FrozenSeconds"/>.</summary>
+    public bool RestartFrozenClients { get; set; } = true;
+
+    /// <summary>How long a client must be frozen before it's restarted.</summary>
+    public int FrozenSeconds { get; set; } = 60;
+
     /// <summary>Reopen a client in the same game when it gets disconnected (detected from Roblox's logs).</summary>
     public bool AutoRejoinOnDisconnect { get; set; } = true;
 

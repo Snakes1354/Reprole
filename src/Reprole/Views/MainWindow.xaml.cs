@@ -79,6 +79,8 @@ public partial class MainWindow : Window
         {
             foreach (var a in Storage.LoadAccounts()) _accounts.Add(a);
             _accountsLoaded = true;
+            foreach (var a in _accounts.Concat(Storage.Removed)) a.AvatarImage = AvatarCache.LoadCached(a.UserId);
+            AvatarCache.DeleteOthers(_accounts.Concat(Storage.Removed).Select(a => a.UserId).ToHashSet());
         }
         catch (CryptographicException)
         {
@@ -232,6 +234,12 @@ public partial class MainWindow : Window
                 catch (Exception) { /* keep monitoring */ }
 
                 try { AutoMinimize(processes); }
+                catch (Exception) { /* keep monitoring */ }
+            }
+
+            if (_monitorTicks % FrozenCheckSeconds == 0)
+            {
+                try { CheckFrozenClients(); }
                 catch (Exception) { /* keep monitoring */ }
             }
 
@@ -441,6 +449,52 @@ public partial class MainWindow : Window
 
         ClientTracker.Close(client);
         await RelaunchAsync(account, target, "was disconnected");
+    }
+
+    private const int FrozenCheckSeconds = 5;
+
+    /// <summary>
+    /// Restarts clients whose window has stopped responding for longer than the chosen time.
+    /// Checks are counted (not clock time), so a PC waking from sleep doesn't look like a long freeze.
+    /// </summary>
+    private void CheckFrozenClients()
+    {
+        if (!_settings.RestartFrozenClients || _closing) return;
+        var limit = Math.Max(2, _settings.FrozenSeconds / FrozenCheckSeconds);
+        foreach (var client in _tracker.Clients.ToList())
+        {
+            var hwnd = Native.FindMainWindow(client.Pid);
+            if (hwnd != IntPtr.Zero) client.Window = hwnd;
+            else if (client.Window != IntPtr.Zero && !Native.IsWindow(client.Window)) client.Window = IntPtr.Zero;
+
+            if (client.Window == IntPtr.Zero || client.CloseRequested || !Native.IsHungAppWindow(client.Window))
+            {
+                client.FrozenChecks = 0;
+                continue;
+            }
+            if (++client.FrozenChecks < limit) continue;
+
+            client.FrozenChecks = 0;
+            _ = RestartFrozenAsync(client);
+        }
+    }
+
+    private async Task RestartFrozenAsync(TrackedClient client)
+    {
+        var account = client.Account;
+        var seconds = _settings.FrozenSeconds;
+        var time = seconds >= 60 ? $"{seconds / 60} minute(s)" : $"{seconds} seconds";
+        account.Status = "Frozen";
+        ActivityLog.Add(ActivityType.Crash, $"Client froze (Not responding for {time}), so Reprole closed it.", account);
+
+        // Back into the same game it was in (private servers keep their link).
+        var target = client.Target is { IsPrivateServer: true } || account.ServerPlaceId <= 0
+            ? client.Target
+            : new JoinTarget { PlaceId = account.ServerPlaceId };
+
+        ClientTracker.Close(client);
+        if (!_accounts.Contains(account)) return;
+        await RelaunchAsync(account, target, "froze");
     }
 
     /// <summary>Reopens an account's client after a crash or disconnect (at most 3 times per 10 minutes).</summary>
@@ -2196,17 +2250,37 @@ public partial class MainWindow : Window
 
     // ----- Account details (avatar, login, Robux) -----
 
+    /// <summary>
+    /// Updates the account pictures. Saved pictures show straight away; only changed ones are
+    /// downloaded. Pictures Roblox is still making are asked for again a little later.
+    /// </summary>
+    private async Task RefreshAvatarsAsync(List<Account> accounts)
+    {
+        var missing = accounts;
+        for (var attempt = 0; attempt < 3 && missing.Count > 0; attempt++)
+        {
+            if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(attempt * 10));
+            try
+            {
+                var urls = await RobloxApi.GetAvatarUrlsAsync(missing.Select(a => a.UserId), size: 150);
+                await Task.WhenAll(missing.Where(a => urls.ContainsKey(a.UserId)).Select(async a =>
+                {
+                    var url = urls[a.UserId];
+                    a.AvatarUrl = url;
+                    var image = await AvatarCache.GetAsync(a.UserId, url);
+                    if (image != null) a.AvatarImage = image;
+                }));
+                missing = missing.Where(a => !urls.ContainsKey(a.UserId)).ToList();
+            }
+            catch (Exception) { /* pictures are optional; try again */ }
+        }
+    }
+
     private async Task RefreshDetailsAsync(List<Account> accounts, bool checkLogins)
     {
         if (accounts.Count == 0) return;
 
-        try
-        {
-            var avatars = await RobloxApi.GetAvatarUrlsAsync(accounts.Select(a => a.UserId));
-            foreach (var a in accounts)
-                if (avatars.TryGetValue(a.UserId, out var url)) a.AvatarUrl = url;
-        }
-        catch (Exception) { /* avatars are optional */ }
+        _ = RefreshAvatarsAsync(accounts);
 
         if (!checkLogins) return;
 
@@ -2286,16 +2360,100 @@ public partial class MainWindow : Window
         var selected = SelectedAccounts();
         if (selected.Count == 0 || _busy) return;
         var names = string.Join(", ", selected.Select(a => a.Label));
-        if (MessageBox.Show(this, $"Remove {names} from Reprole?\n\nThis doesn't delete the Roblox account.",
+        if (MessageBox.Show(this, $"Remove {names} from Reprole?\n\nThis doesn't delete the Roblox account. " +
+                $"You can get it back from ♻ Recently removed for {Storage.KeepRemovedFor.Days} days.",
                 "Remove account", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
-        foreach (var a in selected)
+        MoveToRecentlyRemoved(selected, "Account removed.");
+        SetStatus($"Removed {selected.Count} account(s). Changed your mind? Click ♻ Recently removed.");
+    }
+
+    /// <summary>Takes accounts out of the list and keeps them in "Recently removed" for a while.</summary>
+    private void MoveToRecentlyRemoved(List<Account> accounts, string logMessage)
+    {
+        foreach (var a in accounts)
         {
+            var client = _tracker.FindByAccount(a);
+            if (client != null) client.CloseRequested = true; // don't relaunch a removed account
             _accounts.Remove(a);
-            ActivityLog.Add(ActivityType.Info, "Account removed.", a);
+            a.RemovedAt = DateTime.Now;
+            a.Status = "";
+            Storage.Removed.RemoveAll(r => r.UserId == a.UserId);
+            Storage.Removed.Insert(0, a);
+            ActivityLog.Add(ActivityType.Info, logMessage, a);
+        }
+        if (accounts.Any(a => a.UserId == _settings.MainAccountId))
+        {
+            _settings.MainAccountId = 0;
+            Storage.SaveSettings(_settings);
+            UpdateMainBadges();
         }
         Save();
-        SetStatus($"Removed {selected.Count} account(s).");
+        RefreshGroupFilter();
+        UpdateUi();
+    }
+
+    private void OnRecentlyRemovedClick(object sender, RoutedEventArgs e)
+    {
+        if (!_accountsLoaded) return;
+        Storage.Removed.RemoveAll(a => a.RemovedAt is { } at && DateTime.Now - at > Storage.KeepRemovedFor);
+        if (Storage.Removed.Count == 0)
+        {
+            MessageBox.Show(this, $"No accounts were removed in the last {Storage.KeepRemovedFor.Days} days.",
+                "Recently removed", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        static string Ago(Account a)
+        {
+            var t = DateTime.Now - (a.RemovedAt ?? DateTime.Now);
+            var when = t.TotalDays >= 1 ? $"{(int)t.TotalDays} day(s) ago" : t.TotalHours >= 1 ? $"{(int)t.TotalHours} hour(s) ago" : "just now";
+            var left = Storage.KeepRemovedFor - t;
+            return $"removed {when}, deleted in {Math.Max(1, (int)Math.Ceiling(left.TotalDays))} day(s)";
+        }
+
+        var picker = new AccountPickerWindow(Storage.Removed.ToList(), new List<long>(), "",
+            header: "Tick the accounts to put back in Reprole. Their saved logins are kept (still encrypted), " +
+                    $"and they're deleted for good {Storage.KeepRemovedFor.Days} days after being removed.",
+            okText: "Restore", describe: Ago, extraText: "Delete forever")
+        { Owner = this, Title = "Recently removed" };
+        if (picker.ShowDialog() != true) return;
+
+        if (picker.ExtraChosen)
+        {
+            if (MessageBox.Show(this, $"Delete {picker.Picked.Count} account(s) for good? Their saved logins are erased " +
+                    "and can't be restored.", "Delete forever", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+            foreach (var a in picker.Picked)
+            {
+                Storage.Removed.Remove(a);
+                a.Cookie = "";
+                ActivityLog.Add(ActivityType.Info, "Account deleted for good.", a);
+            }
+            Save();
+            SetStatus($"Deleted {picker.Picked.Count} account(s) for good.");
+            return;
+        }
+
+        var restored = new List<Account>();
+        var alreadyThere = 0;
+        foreach (var a in picker.Picked)
+        {
+            Storage.Removed.Remove(a);
+            if (_accounts.Any(x => x.UserId == a.UserId)) { alreadyThere++; continue; } // added again since
+            a.RemovedAt = null;
+            _accounts.Add(a);
+            restored.Add(a);
+            ActivityLog.Add(ActivityType.Info, "Account restored.", a);
+        }
+        Save();
+        RefreshGroupFilter();
+        AccountList.SelectedItems.Clear();
+        foreach (var a in restored) AccountList.SelectedItems.Add(a);
+        if (restored.Count > 0) AccountList.ScrollIntoView(restored[^1]);
+        SetStatus($"Restored {restored.Count} account(s)." +
+                  (alreadyThere > 0 ? $" {alreadyThere} were already in the list (added again), so the old copy was dropped." : ""));
+        if (restored.Count > 0) _ = RefreshDetailsAsync(restored, checkLogins: true);
     }
 
     private void OnCopyUsernameClick(object sender, RoutedEventArgs e)
@@ -2816,13 +2974,8 @@ public partial class MainWindow : Window
         if (picker.ShowDialog() != true) return;
 
         foreach (var a in picker.Picked)
-        {
-            _accounts.Remove(a);
-            ActivityLog.Add(ActivityType.Info, $"Account removed in clean-up ({(a.IsBanned ? "banned" : "login expired")}).", a);
-        }
-        Save();
-        RefreshGroupFilter();
-        SetStatus($"Removed {picker.Picked.Count} account(s).");
+            MoveToRecentlyRemoved(new List<Account> { a }, $"Account removed in clean-up ({(a.IsBanned ? "banned" : "login expired")}).");
+        SetStatus($"Removed {picker.Picked.Count} account(s). They're in ♻ Recently removed for {Storage.KeepRemovedFor.Days} days.");
     }
 
     private void OnLowGraphicsClick(object sender, RoutedEventArgs e)

@@ -8,6 +8,8 @@
         <TextBlock x:Name="Header" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10" FontWeight="SemiBold"/>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="ExtraButton" Visibility="Collapsed" Padding="12,6" Margin="0,0,8,0"
+                        HorizontalContentAlignment="Center" Click="OnExtraClick"/>
                 <Button Content="Cancel" IsCancel="True" Width="80" Margin="0,0,8,0" HorizontalContentAlignment="Center"/>
                 <Button x:Name="OkButton" Content="Join" IsDefault="True" Width="80" Margin="0"
                         Style="{StaticResource PrimaryButton}" HorizontalContentAlignment="Center" Click="OnOkClick"/>
@@ -30,7 +32,8 @@
                                         <Border.Clip>
                                             <EllipseGeometry Center="12,12" RadiusX="12" RadiusY="12"/>
                                         </Border.Clip>
-                                        <Image Source="{Binding Account.AvatarUrl, TargetNullValue={x:Null}}"/>
+                                        <Image Source="{Binding Account.AvatarImage}" Stretch="UniformToFill"
+                                               RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Border>
                                     <TextBlock Text="{Binding Account.Label}" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding Account.Username, StringFormat=' (@{0})'}" VerticalAlignment="Center"

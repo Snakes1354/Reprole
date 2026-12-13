@@ -42,6 +42,9 @@ public partial class SettingsWindow : Window
         AutoUpdateBox.IsChecked = settings.AutoInstallUpdates;
         UpdateResultText.Text = $"You have Reprole {UpdateChecker.CurrentVersion.ToString(3)}.";
         RejoinBox.IsChecked = settings.AutoRejoinOnDisconnect;
+        FrozenBox.IsChecked = settings.RestartFrozenClients;
+        FrozenTimeBox.SelectedItem = FrozenTimeBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == settings.FrozenSeconds.ToString()) ?? FrozenTimeBox.Items[1];
         ClipboardBox.IsChecked = settings.FillGameFromClipboard;
         MinimizeBox.IsChecked = settings.AutoMinimizeBackground;
         AntiAfkBox.IsChecked = settings.AntiAfkEnabled;
@@ -145,6 +148,8 @@ public partial class SettingsWindow : Window
         _settings.CheckForUpdates = UpdatesBox.IsChecked == true;
         _settings.AutoInstallUpdates = AutoUpdateBox.IsChecked == true;
         _settings.AutoRejoinOnDisconnect = RejoinBox.IsChecked == true;
+        _settings.RestartFrozenClients = FrozenBox.IsChecked == true;
+        _settings.FrozenSeconds = int.TryParse((FrozenTimeBox.SelectedItem as ComboBoxItem)?.Tag as string, out var frozen) ? frozen : 60;
         _settings.FillGameFromClipboard = ClipboardBox.IsChecked == true;
         _settings.AutoMinimizeBackground = MinimizeBox.IsChecked == true;
         _settings.AntiAfkEnabled = AntiAfkBox.IsChecked == true;

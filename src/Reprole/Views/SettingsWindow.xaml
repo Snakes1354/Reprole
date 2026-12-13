@@ -100,9 +100,19 @@
                 <CheckBox x:Name="NameWindowsBox" Content="Name each Roblox window after its account" Margin="0,0,0,6"/>
                 <CheckBox x:Name="MuteBox" Content="Mute the clients I'm not using" Margin="0,0,0,6"/>
                 <CheckBox x:Name="RelaunchBox" Content="Relaunch a client automatically if it crashes" Margin="0,0,0,6"/>
-                <CheckBox x:Name="RejoinBox" Content="Rejoin automatically if a client gets disconnected" Margin="0,0,0,4"/>
+                <CheckBox x:Name="RejoinBox" Content="Rejoin automatically if a client gets disconnected" Margin="0,0,0,6"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <CheckBox x:Name="FrozenBox" Content="Restart a client that's frozen (Not responding) for" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="FrozenTimeBox" Width="100" Height="28" Margin="8,0,0,0"
+                              IsEnabled="{Binding IsChecked, ElementName=FrozenBox}">
+                        <ComboBoxItem Content="30 seconds" Tag="30"/>
+                        <ComboBoxItem Content="1 minute" Tag="60"/>
+                        <ComboBoxItem Content="2 minutes" Tag="120"/>
+                        <ComboBoxItem Content="5 minutes" Tag="300"/>
+                    </ComboBox>
+                </StackPanel>
                 <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,16"
-                           Text="Reopens the same account in the same game. Closing a client yourself won't relaunch it. At most 3 relaunches per account every 10 minutes. Disconnects are detected from Roblox's log files."/>
+                           Text="Reopens the same account in the same game. Closing a client yourself won't relaunch it. At most 3 relaunches per account every 10 minutes. Disconnects are detected from Roblox's log files. Big games can freeze for a few seconds while loading, so frozen clients are only restarted after the time you pick."/>
 
                 <CheckBox x:Name="MinimizeBox" Content="Minimize the other clients when I switch to one" Margin="0,0,0,4"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,16"

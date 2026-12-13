@@ -52,6 +52,15 @@ public static class Storage
         return plain.AsSpan().StartsWith(PasswordMagic);
     }
 
+    /// <summary>How long removed accounts can be restored from "Recently removed".</summary>
+    public static readonly TimeSpan KeepRemovedFor = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Recently removed accounts. They're saved in accounts.dat with the others (so they're encrypted
+    /// the same way) and dropped for good after <see cref="KeepRemovedFor"/>.
+    /// </summary>
+    public static List<Account> Removed { get; private set; } = new();
+
     public static List<Account> LoadAccounts()
     {
         if (!File.Exists(AccountsPath)) return new();
@@ -61,12 +70,19 @@ public static class Storage
             if (_masterKey == null) throw new InvalidOperationException("The accounts are locked with a master password.");
             plain = DecryptWithKey(plain, _masterKey, out _, out _);
         }
-        return JsonSerializer.Deserialize<List<Account>>(plain, Json) ?? new();
+        var all = JsonSerializer.Deserialize<List<Account>>(plain, Json) ?? new();
+        Removed = all.Where(a => a.RemovedAt != null && !RemovedExpired(a)).ToList();
+        return all.Where(a => a.RemovedAt == null).ToList();
     }
 
+    private static bool RemovedExpired(Account a) => a.RemovedAt is { } at && DateTime.Now - at > KeepRemovedFor;
+
+    /// <summary>Saves the accounts, plus the recently removed ones that haven't expired.</summary>
     public static void SaveAccounts(IEnumerable<Account> accounts)
     {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(accounts.ToList(), Json);
+        Removed.RemoveAll(RemovedExpired);
+        var list = accounts.Where(a => a.RemovedAt == null).Concat(Removed).ToList();
+        var plain = JsonSerializer.SerializeToUtf8Bytes(list, Json);
         if (_masterKey != null) plain = EncryptWithKey(plain, _masterKey, _masterSalt!, _masterIterations);
         var encrypted = ProtectedData.Protect(plain, Entropy, DataProtectionScope.CurrentUser);
         WriteAtomic(AccountsPath, encrypted);
