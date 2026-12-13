@@ -36,6 +36,8 @@ public partial class MainWindow : Window
     private DateTime _lastLaunchAt = DateTime.MinValue;
     private bool _warnedSingleInstance;
     private UpdateInfo? _update;
+    private bool _installingUpdate;
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
     private bool _busy;
 
     public MainWindow()
@@ -95,7 +97,16 @@ public partial class MainWindow : Window
         _presenceTimer.Tick += async (_, _) => await RefreshPresenceAsync();
         _presenceTimer.Start();
 
-        if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync();
+        if (App.JustUpdated)
+        {
+            var v = UpdateChecker.CurrentVersion.ToString(3);
+            ActivityLog.Add(ActivityType.Info, $"Updated to Reprole {v}.");
+            SetStatus($"Updated to Reprole {v}. Your Roblox clients kept running.");
+        }
+
+        _updateTimer.Tick += async (_, _) => { if (_settings.CheckForUpdates) await CheckForUpdatesAsync(manual: false); };
+        _updateTimer.Start();
+        if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync(manual: false);
 
         await RefreshDetailsAsync(_accounts.ToList(), checkLogins: _settings.CheckLoginsOnStartup);
         await RefreshPresenceAsync();
@@ -106,6 +117,7 @@ public partial class MainWindow : Window
         _closing = true;
         _monitorTimer.Stop();
         _presenceTimer.Stop();
+        _updateTimer.Stop();
         AccruePlaytime();
         Storage.SaveClients(_tracker.Snapshot());
         Save();
@@ -484,16 +496,82 @@ public partial class MainWindow : Window
 
     // ----- Updates -----
 
-    private async Task CheckForUpdatesAsync()
+    /// <summary>Checks GitHub for a newer version. With auto-install on, installs it straight away.</summary>
+    /// <returns>A short result for the Settings window.</returns>
+    public async Task<string> CheckForUpdatesAsync(bool manual)
     {
-        _update = await UpdateChecker.CheckAsync();
-        if (_update == null) return;
-        UpdateText.Text = $"Reprole {_update.Version} is available. You have {UpdateChecker.CurrentVersion.ToString(3)}.";
+        if (_installingUpdate) return "An update is already being installed.";
+        var update = await UpdateChecker.CheckAsync();
+        if (update == null)
+            return $"You have the latest version (Reprole {UpdateChecker.CurrentVersion.ToString(3)}).";
+
+        _update = update;
+        UpdateText.Text = $"Reprole {update.Version} is available. You have {UpdateChecker.CurrentVersion.ToString(3)}.";
+        UpdateNowButton.IsEnabled = true;
         UpdateBanner.Visibility = Visibility.Visible;
+
+        if (manual) return $"Reprole {update.Version} is available. Use \"Update now\" at the top of the main window.";
+        if (_settings.AutoInstallUpdates && Updater.ExePath != null) await InstallUpdateAsync(automatic: true);
+        return $"Reprole {update.Version} is available.";
     }
 
-    private void OnDownloadUpdateClick(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo(_update?.Url ?? UpdateChecker.ReleasesUrl) { UseShellExecute = true });
+    private async Task InstallUpdateAsync(bool automatic)
+    {
+        if (_update is not { } update || _installingUpdate) return;
+        if (Updater.ExePath == null)
+        {
+            OpenUpdatePage();
+            return;
+        }
+
+        _installingUpdate = true;
+        UpdateNowButton.IsEnabled = false;
+        DismissUpdateButton.IsEnabled = false;
+        try
+        {
+            // Don't restart in the middle of launching accounts.
+            if (_busy) UpdateText.Text = $"Reprole {update.Version} will install once the current launch finishes…";
+            while (_busy && !_closing) await Task.Delay(1000);
+            if (_closing) return;
+
+            ActivityLog.Add(ActivityType.Info, $"Downloading Reprole {update.Version}…");
+            var progress = new Progress<double>(p =>
+                UpdateText.Text = $"Downloading Reprole {update.Version}… {p:P0}");
+            UpdateText.Text = $"Downloading Reprole {update.Version}…";
+            var file = await Updater.DownloadAsync(update, progress);
+
+            while (_busy && !_closing) await Task.Delay(1000);
+            if (_closing) return;
+
+            UpdateText.Text = $"Installing Reprole {update.Version}. Reprole will restart; your Roblox clients keep running.";
+            ActivityLog.Add(ActivityType.Info, $"Installing Reprole {update.Version} and restarting.");
+            await Task.Delay(1500);
+
+            Updater.InstallAndRestart(file);
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            ActivityLog.Add(ActivityType.Error, $"Update to {update.Version} failed: {ex.Message}");
+            UpdateText.Text = $"Couldn't install Reprole {update.Version} automatically: {ex.Message}";
+            UpdateNowButton.Content = "Download manually";
+            UpdateNowButton.IsEnabled = true;
+            DismissUpdateButton.IsEnabled = true;
+            _installingUpdate = false;
+            if (!automatic)
+                MessageBox.Show(this, $"{ex.Message}\n\nYou can download the new version from the releases page instead.",
+                    "Reprole update", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void OnUpdateNowClick(object sender, RoutedEventArgs e)
+    {
+        if (UpdateNowButton.Content as string == "Download manually") OpenUpdatePage();
+        else await InstallUpdateAsync(automatic: false);
+    }
+
+    private void OpenUpdatePage() =>
+        Process.Start(new ProcessStartInfo(_update?.PageUrl ?? UpdateChecker.ReleasesUrl) { UseShellExecute = true });
 
     private void OnDismissUpdateClick(object sender, RoutedEventArgs e) =>
         UpdateBanner.Visibility = Visibility.Collapsed;

@@ -20,6 +20,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Dark mode**, an **activity log**, and **Discord notifications** for crashes, disconnects and expired logins.
 - **Online status:** see whether each account is offline, online, or in a game, and which one.
 - **Backups:** export your accounts to a password-protected file to move them to another PC.
+- **Auto-update:** new versions download and install themselves, and your Roblox clients stay open.
 
 ## Download
 
@@ -27,7 +28,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 2. Download **Reprole.exe** and run it. You don't need to install anything else.
 
 Windows SmartScreen may warn you because the app isn't signed. Click **More info → Run anyway**.
-When a new version comes out, Reprole shows a banner with a **Download** button.
+Keep Reprole.exe in a folder you own, like Desktop, Documents or Downloads, so it can update itself.
 
 ## How to use it
 
@@ -157,6 +158,22 @@ When Reprole closes, every client goes back to normal settings and any muted cli
 
 For even less lag, in each background client open Roblox's in-game **Settings** and lower
 **Graphics Quality** and **Maximum Frame Rate**.
+
+### Updates
+
+Reprole checks for a new version when it starts and every 6 hours after that. When it finds one, it:
+
+1. waits for any launch in progress to finish,
+2. downloads the new Reprole.exe and checks it against the SHA-256 fingerprint published with the release (it won't install a file that doesn't match),
+3. swaps it in and restarts itself.
+
+Your Roblox clients keep running throughout, and the new version picks them up again.
+
+To be asked first instead, turn off **Settings → Install updates automatically**. A banner will then show **Update now** when a version is out. **Settings → Check for updates now** checks straight away.
+
+If the update can't be installed (for example, Reprole.exe is in a folder like Program Files that Windows won't let it change), the banner offers **Download manually**.
+
+Versions before 1.7.0 can't update themselves, so download 1.7.0 once by hand. After that, updates install on their own.
 
 ### Moving to another PC
 

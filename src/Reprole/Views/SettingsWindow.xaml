@@ -128,7 +128,16 @@
 
                 <TextBlock Text="OTHER" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="PresenceBox" Content="Show each account's online status" Margin="0,0,0,6"/>
-                <CheckBox x:Name="UpdatesBox" Content="Tell me when a new version of Reprole is out" Margin="0,0,0,16"/>
+
+                <TextBlock Text="UPDATES" Style="{StaticResource Section}"/>
+                <CheckBox x:Name="UpdatesBox" Content="Check for new versions of Reprole (on start and every 6 hours)" Margin="0,0,0,6"/>
+                <CheckBox x:Name="AutoUpdateBox" Content="Install updates automatically" Margin="0,0,0,6"
+                          IsEnabled="{Binding IsChecked, ElementName=UpdatesBox}"
+                          ToolTip="Reprole downloads the new version, checks its SHA-256 fingerprint, and restarts. Your Roblox clients keep running."/>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,16">
+                    <Button x:Name="CheckUpdateButton" Content="Check for updates now" Margin="0,0,10,0" Click="OnCheckUpdateClick"/>
+                    <TextBlock x:Name="UpdateResultText" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300"/>
+                </StackPanel>
 
                 <TextBlock Text="BACKUP" Style="{StaticResource Section}"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"

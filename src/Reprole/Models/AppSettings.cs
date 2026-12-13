@@ -82,6 +82,9 @@ public sealed class AppSettings
     /// <summary>Check GitHub for a newer version of Reprole on startup.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    /// <summary>Download and install new versions automatically (Reprole restarts; clients keep running).</summary>
+    public bool AutoInstallUpdates { get; set; } = true;
+
     // ----- Joining -----
 
     /// <summary>Favourite games, shown as one-click buttons above the Game box.</summary>

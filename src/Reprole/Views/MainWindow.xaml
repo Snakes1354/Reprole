@@ -36,10 +36,10 @@
         <Border x:Name="UpdateBanner" DockPanel.Dock="Top" Background="{DynamicResource BannerBg}"
                 BorderBrush="{DynamicResource BannerBorder}" BorderThickness="0,0,0,1" Padding="18,8" Visibility="Collapsed">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Dismiss" Margin="8,0,0,0" Padding="10,4"
+                <Button x:Name="DismissUpdateButton" DockPanel.Dock="Right" Content="Later" Margin="8,0,0,0" Padding="10,4"
                         Click="OnDismissUpdateClick"/>
-                <Button DockPanel.Dock="Right" Content="Download" Style="{StaticResource PrimaryButton}" Margin="0"
-                        Padding="10,4" Click="OnDownloadUpdateClick"/>
+                <Button x:Name="UpdateNowButton" DockPanel.Dock="Right" Content="Update now" Style="{StaticResource PrimaryButton}" Margin="0"
+                        Padding="10,4" Click="OnUpdateNowClick" ToolTip="Download, check and install the new version. Reprole restarts; your Roblox clients keep running."/>
                 <TextBlock x:Name="UpdateText" VerticalAlignment="Center" TextWrapping="Wrap"/>
             </DockPanel>
         </Border>
