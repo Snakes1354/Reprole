@@ -2020,11 +2020,14 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Opens the login window for an account whose login expired, and updates it.</summary>
-    private async Task ReloginAsync(Account account)
+    /// <returns>True if the account is logged in again, false if it failed, null if the login window was closed.</returns>
+    private async Task<bool?> ReloginAsync(Account account, string? title = null)
     {
-        if (_busy) return;
+        if (_busy) return false;
         var login = new LoginWindow(account.Username) { Owner = this };
-        if (login.ShowDialog() != true || login.Cookie == null) return;
+        if (title != null) login.Title = title;
+        if (login.ShowDialog() != true || login.Cookie == null) return null;
+        var fixedIt = false;
 
         SetBusy(true);
         try
@@ -2046,6 +2049,7 @@ public partial class MainWindow : Window
                 account.Status = "Logged in";
                 ActivityLog.Add(ActivityType.Info, "Logged in again.", account);
                 SetStatus($"{account.Label} is logged in again.");
+                fixedIt = true;
             }
             Save();
         }
@@ -2058,6 +2062,136 @@ public partial class MainWindow : Window
             SetBusy(false);
         }
         account.Robux = await SafeRobuxAsync(account);
+        return fixedIt;
+    }
+
+    /// <summary>Opens the Roblox login for each account whose login expired, one after another.</summary>
+    private async void OnReloginExpiredClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _accounts.Count == 0) return;
+        var expired = _accounts.Where(a => a.Status == "Login expired").ToList();
+        if (expired.Count == 0)
+        {
+            if (MessageBox.Show(this, "No account is marked as expired right now. Check every login first?", "Log in again",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            SetBusy(true);
+            try { await RefreshDetailsAsync(_accounts.ToList(), checkLogins: true); }
+            finally { SetBusy(false); }
+            expired = _accounts.Where(a => a.Status == "Login expired").ToList();
+            if (expired.Count == 0)
+            {
+                MessageBox.Show(this, "Every login is working. Nothing to do.", "Log in again", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+        }
+
+        if (MessageBox.Show(this,
+                $"{expired.Count} account(s) need logging in again:\n\n{string.Join("\n", expired.Select(a => "• " + a.Label))}\n\n" +
+                "The Roblox login opens for each one in turn, with the username filled in.",
+                "Log in again", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+
+        int done = 0, skipped = 0;
+        for (var i = 0; i < expired.Count; i++)
+        {
+            var account = expired[i];
+            var result = await ReloginAsync(account, $"Log in again ({i + 1} of {expired.Count}): {account.Username}");
+            if (result == true) { done++; continue; }
+            if (i < expired.Count - 1)
+            {
+                var next = MessageBox.Show(this, $"{account.Label} wasn't logged in again.\n\nYes: go on to the next account\nNo: stop here",
+                    "Log in again", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                skipped++;
+                if (next != MessageBoxResult.Yes) break;
+            }
+            else skipped++;
+        }
+        SetStatus($"Logged in again: {done} of {expired.Count}." + (skipped > 0 ? $" {skipped} skipped." : ""));
+        if (done > 0) AlertBanner.Visibility = Visibility.Collapsed;
+    }
+
+    // ----- Friending your own accounts -----
+
+    private async void OnFriendAccountsClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var accounts = SelectedAccounts();
+        if (accounts.Count < 2) accounts = _accounts.Where(a => a.Status != "Login expired" && !a.IsBanned).ToList();
+        if (accounts.Count < 2)
+        {
+            MessageBox.Show(this, "You need at least two working accounts.", "Friend my accounts");
+            return;
+        }
+        var pairs = accounts.Count * (accounts.Count - 1) / 2;
+        if (MessageBox.Show(this,
+                $"Make these {accounts.Count} accounts friends with each other? (Up to {pairs} friend requests; " +
+                $"{(SelectedAccounts().Count >= 2 ? "the selected accounts" : "all your working accounts")}.)\n\n" +
+                "Each request is sent by one account and accepted by the other. It takes a few seconds per pair. " +
+                "Roblox sometimes asks for a captcha, which Reprole can't do for you; those pairs are listed at the end.",
+                "Friend my accounts", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+
+        SetBusy(true);
+        int made = 0, already = 0, failed = 0;
+        var captcha = new List<string>();
+        var limit = new HashSet<string>();
+        try
+        {
+            for (var i = 0; i < accounts.Count; i++)
+            {
+                var a = accounts[i];
+                var others = accounts.Skip(i + 1).ToList();
+                if (others.Count == 0) break;
+
+                Dictionary<long, string> statuses;
+                try { statuses = await RobloxApi.GetFriendStatusesAsync(a.UserId, others.Select(o => o.UserId), a.Cookie); }
+                catch (Exception) { failed += others.Count; continue; }
+
+                foreach (var b in others)
+                {
+                    SetStatus($"Friending {a.Label} and {b.Label}…");
+                    var status = statuses.GetValueOrDefault(b.UserId, "NotFriends");
+                    try
+                    {
+                        if (status == "Friends") { already++; continue; }
+
+                        FriendResult result;
+                        if (status == "RequestReceived")
+                            result = await RobloxApi.AcceptFriendRequestAsync(b.UserId, a.Cookie); // b already asked a
+                        else
+                        {
+                            result = status == "RequestSent" ? FriendResult.Done : await RobloxApi.SendFriendRequestAsync(b.UserId, a.Cookie);
+                            if (result == FriendResult.Done)
+                            {
+                                await Task.Delay(800);
+                                result = await RobloxApi.AcceptFriendRequestAsync(a.UserId, b.Cookie);
+                            }
+                        }
+
+                        switch (result)
+                        {
+                            case FriendResult.Done: made++; break;
+                            case FriendResult.AlreadyFriends: already++; break;
+                            case FriendResult.Captcha: captcha.Add($"{a.Label} + {b.Label}"); break;
+                            case FriendResult.LimitReached: limit.Add($"{a.Label} or {b.Label}"); break;
+                            default: failed++; break;
+                        }
+                    }
+                    catch (Exception) { failed++; }
+                    await Task.Delay(1500); // go easy on Roblox
+                }
+            }
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+
+        var summary = $"New friendships: {made}. Already friends: {already}." + (failed > 0 ? $" Failed: {failed}." : "");
+        ActivityLog.Add(ActivityType.Info, "Friend my accounts: " + summary);
+        SetStatus(summary);
+        MessageBox.Show(this, summary +
+            (captcha.Count > 0 ? $"\n\nRoblox asked for a captcha for these (send the request yourself on roblox.com):\n{string.Join("\n", captcha.Take(15))}" : "") +
+            (limit.Count > 0 ? $"\n\nFriend limit reached: {string.Join(", ", limit.Take(10))}" : ""),
+            "Friend my accounts", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     // ----- Account details (avatar, login, Robux) -----
@@ -2318,6 +2452,22 @@ public partial class MainWindow : Window
         FollowMenuItem.IsChecked = selected.Count > 0 && selected.All(a => a.FollowMain);
         FollowMenuItem.ToolTip = hasMain ? "This account joins whatever server your main account joins" : "Set a main account first (right-click it → Main account)";
 
+        JoinServerOfMenu.Items.Clear();
+        foreach (var other in _accounts.Where(a => a.ServerJobId != null && !selected.Contains(a)))
+        {
+            var item = new System.Windows.Controls.MenuItem
+            {
+                Header = $"{other.Label}  ({other.PresenceText.Replace("In game: ", "")})".Replace("  ()", ""),
+                ToolTip = other.ServerTooltip,
+            };
+            item.Click += async (_, _) => await JoinServerOfAsync(other);
+            JoinServerOfMenu.Items.Add(item);
+        }
+        JoinServerOfMenu.IsEnabled = selected.Count > 0 && JoinServerOfMenu.Items.Count > 0;
+        JoinServerOfMenu.ToolTip = JoinServerOfMenu.Items.Count > 0
+            ? "Send the selected accounts into the exact server one of your other accounts is in"
+            : "None of your other accounts is in a server Reprole can see";
+
         FpsMenu.Items.Clear();
         foreach (var fps in new[] { 0, 60, 120, 144, 240 })
         {
@@ -2486,6 +2636,36 @@ public partial class MainWindow : Window
         {
             _following = false;
         }
+    }
+
+    /// <summary>Sends the selected accounts into the server another of your accounts is in.</summary>
+    private async Task JoinServerOfAsync(Account host)
+    {
+        var selected = SelectedAccounts().Where(a => a != host).ToList();
+        if (selected.Count == 0 || _busy) return;
+
+        var server = await GetServerAsync(host);
+        if (server == null && host.ServerJobId != null) server = (host.ServerPlaceId, host.ServerJobId);
+        if (server == null)
+        {
+            MessageBox.Show(this, $"{host.Label} isn't in a server Reprole can see any more.", "Join server");
+            return;
+        }
+
+        // Accounts already open somewhere else have to leave first (one account can't be in two servers).
+        var moving = new List<Account>();
+        foreach (var a in selected)
+            if (_tracker.FindByAccount(a) != null && (await GetServerAsync(a))?.JobId != server.Value.JobId) moving.Add(a);
+        var toLaunch = selected.Where(a => _tracker.FindByAccount(a) == null || moving.Contains(a)).ToList();
+        if (toLaunch.Count == 0)
+        {
+            SetStatus($"The selected account(s) are already in {host.Label}'s server.");
+            return;
+        }
+
+        ActivityLog.Add(ActivityType.Info, $"Sending {toLaunch.Count} account(s) into {host.Label}'s server ({server.Value.JobId}).");
+        await CloseClientsAndWaitAsync(moving);
+        await LaunchAsync(toLaunch, new JoinTarget { PlaceId = server.Value.PlaceId, JobId = server.Value.JobId });
     }
 
     // ----- Rejoin and server hop -----

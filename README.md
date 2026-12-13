@@ -82,6 +82,7 @@ Joining someone only works if their Roblox privacy settings let your accounts jo
 
 Right-click accounts that are in a game:
 
+- **Join server of ▸:** pick one of your other accounts that's in a game; the selected accounts join that exact server (they leave their current server first).
 - **Rejoin same server:** closes the client and joins the exact same server again (handy if it's glitched or lagging).
 - **Server hop:** moves the selected accounts together to a different public server of the same game, with room for all of them. Hop again for another one.
 - **Main account / Follow main account:** right-click your main and tick **Main account** (it gets a **MAIN** badge). Then tick **Follow main account** on your alts (they get a **⇢**).
@@ -123,6 +124,8 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 
 | Button | What it does |
 | --- | --- |
+| **🔑 Re-login expired…** | Opens the Roblox login for every account whose login expired, one after another, with the username filled in |
+| **🤝 Friend my accounts…** | Makes your accounts (the selected ones, or all) friends with each other: one sends the request and the other accepts. Roblox sometimes asks for a captcha; those pairs are listed so you can do them on roblox.com |
 | **🧹 Clean up…** | Finds accounts whose login has expired or that are banned and removes the ones you tick |
 | Add via cookie | Adds an account from a pasted `.ROBLOSECURITY` cookie. |
 | Import cookies from file | Adds many accounts at once from a text file with one cookie per line (`user:pass:cookie` lines work too). |

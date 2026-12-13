@@ -166,6 +166,10 @@
                             ToolTip="Nickname, note and colour tag"/>
                     <Button x:Name="VerifyButton" Content="↻  Check login" Click="OnVerifyClick"/>
                     <Button x:Name="RemoveButton" Content="✕  Remove" Click="OnRemoveClick"/>
+                    <Button Content="🔑  Re-login expired…" Click="OnReloginExpiredClick"
+                            ToolTip="Log in again to every account whose login expired, one after another"/>
+                    <Button Content="🤝  Friend my accounts…" Click="OnFriendAccountsClick"
+                            ToolTip="Make your accounts (the selected ones, or all) friends with each other so they can always join each other"/>
                     <Button Content="🧹  Clean up…" Click="OnCleanUpClick"
                             ToolTip="Remove accounts whose login has expired or that are banned"/>
                     <TextBlock Text="WINDOWS" Style="{StaticResource SectionLabel}"/>
@@ -223,6 +227,7 @@
                         <ContextMenu>
                             <MenuItem Header="Launch" Click="OnLaunchClick" FontWeight="SemiBold"/>
                             <MenuItem Header="Join the game below" Click="OnJoinClick"/>
+                            <MenuItem x:Name="JoinServerOfMenu" Header="Join server of"/>
                             <MenuItem Header="Rejoin same server" Click="OnRejoinClick"
                                       ToolTip="Leave and come straight back into the exact server this account is in"/>
                             <MenuItem Header="Copy server ID" Click="OnCopyServerIdClick"
