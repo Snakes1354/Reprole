@@ -39,6 +39,14 @@ public partial class MainWindow : Window
     private bool _installingUpdate;
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(30) };
     private bool _updateErrorLogged;
+    private readonly SemaphoreSlim _unlockGate = new(1, 1);
+    private DateTime _lastUnlockScan = DateTime.MinValue;
+    private int _lastUnlockProcessCount = -1;
+    private readonly HashSet<int> _unlockedPids = new();
+    private readonly HashSet<int> _unlockFailuresLogged = new();
+    private readonly HashSet<int> _diagnosedPids = new();
+    /// <summary>Whether new clients turn out to create the lock (then each launch waits until it's removed).</summary>
+    private bool? _clientsCreateLock;
     private bool _busy;
 
     public MainWindow()
@@ -141,6 +149,19 @@ public partial class MainWindow : Window
         try
         {
             _monitorTicks++;
+
+            // Remove Roblox's one-window lock from running clients: often just after a launch or a
+            // change in clients, otherwise every 30 seconds.
+            if (MultiInstance.State != MultiInstanceState.Off && processes.Length > 0)
+            {
+                var soon = DateTime.Now - _lastLaunchAt < TimeSpan.FromSeconds(90) ||
+                           processes.Length != _lastUnlockProcessCount || MultiInstance.State == MultiInstanceState.Waiting;
+                if (DateTime.Now - _lastUnlockScan > TimeSpan.FromSeconds(soon ? 2 : 30))
+                {
+                    _lastUnlockProcessCount = processes.Length;
+                    _ = UnlockClientsAsync(wait: false);
+                }
+            }
 
             if (MultiInstance.State == MultiInstanceState.Waiting && processes.Length == 0 && MultiInstance.TryActivate())
             {
@@ -660,7 +681,7 @@ public partial class MainWindow : Window
         MultiToggle.ToolTip = MultiDot.ToolTip = state switch
         {
             MultiInstanceState.On => "Multi-instance is on: open as many Roblox clients as you like.",
-            MultiInstanceState.Waiting => "Waiting: a Roblox window opened before Reprole is blocking multi-instance. Close it and this turns green.",
+            MultiInstanceState.Waiting => "Turning on: removing the one-window lock from Roblox windows opened before Reprole…",
             _ => "Multi-instance is off: each new client closes the previous one."
         };
     }
@@ -718,6 +739,7 @@ public partial class MainWindow : Window
             UpdateMultiInstanceUi();
         }
 
+        if (MultiInstance.State != MultiInstanceState.Off) await UnlockClientsAsync(wait: true);
         if (MultiInstance.State != MultiInstanceState.Waiting || MultiInstance.TryActivate())
         {
             UpdateMultiInstanceUi();
@@ -1287,6 +1309,10 @@ public partial class MainWindow : Window
                     previousLow = account.LowGraphics;
                 }
 
+                // Make sure the clients already open won't be closed by this one.
+                if (MultiInstance.State != MultiInstanceState.Off) await UnlockClientsAsync(wait: true);
+                _pidsBeforeLaunch = RunningClientIds();
+
                 _lastLaunchAt = DateTime.Now;
                 var trackerId = await RobloxLauncher.LaunchAsync(account, target);
                 _tracker.RegisterLaunch(account, trackerId, target);
@@ -1307,15 +1333,134 @@ public partial class MainWindow : Window
                 continue;
             }
 
-            // Give each client time to start before opening the next one.
+            // Give each client time to start (and remove its lock) before opening the next one.
             if (i < accounts.Count - 1)
-                await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, _settings.LaunchDelaySeconds)));
+                await WaitForClientToStartAsync(launchedAt: _lastLaunchAt);
         }
 
         Save();
         _ = RefreshPresenceSoonAsync();
         if (previousLow == true) _ = RestoreGraphicsLaterAsync();
         return failed;
+    }
+
+    private HashSet<int> _pidsBeforeLaunch = new();
+
+    private static HashSet<int> RunningClientIds()
+    {
+        var processes = MultiInstance.RunningClients();
+        var ids = processes.Select(p => p.Id).ToHashSet();
+        foreach (var p in processes) p.Dispose();
+        return ids;
+    }
+
+    /// <summary>
+    /// Waits for the client just launched to open, then removes its one-window lock, so the next
+    /// client doesn't close it. Waits at least the launch delay from Settings.
+    /// </summary>
+    private async Task WaitForClientToStartAsync(DateTime launchedAt)
+    {
+        var minimum = launchedAt + TimeSpan.FromSeconds(Math.Max(1, _settings.LaunchDelaySeconds));
+        if (MultiInstance.State != MultiInstanceState.Off)
+        {
+            // Wait (up to 20 s) for the new client's process.
+            int? newPid = null;
+            for (var i = 0; i < 40 && newPid == null && !_closing; i++)
+            {
+                newPid = RunningClientIds().Except(_pidsBeforeLaunch).Cast<int?>().FirstOrDefault();
+                if (newPid == null) await Task.Delay(500);
+            }
+
+            if (newPid is { } pid)
+            {
+                // Remove its lock as soon as it appears. If clients haven't been seen to make one
+                // (Reprole's own lock stopped them), a couple of checks is enough.
+                var tries = _clientsCreateLock == false ? 2 : 10;
+                for (var i = 0; i < tries && !_unlockedPids.Contains(pid) && !_closing; i++)
+                {
+                    await Task.Delay(1000);
+                    await UnlockClientsAsync(wait: true);
+                }
+                if (_unlockedPids.Contains(pid)) _clientsCreateLock = true;
+                else _clientsCreateLock ??= false;
+            }
+        }
+
+        var left = minimum - DateTime.Now;
+        if (left > TimeSpan.Zero) await Task.Delay(left);
+    }
+
+    /// <summary>Removes Roblox's one-window lock from every running client. Returns how many were removed.</summary>
+    /// <param name="wait">Wait for a check already running; otherwise skip if one is.</param>
+    private async Task<int> UnlockClientsAsync(bool wait)
+    {
+        if (MultiInstance.State == MultiInstanceState.Off) return 0;
+        if (wait) await _unlockGate.WaitAsync();
+        else if (!await _unlockGate.WaitAsync(0)) return 0;
+        try
+        {
+            var pids = RunningClientIds();
+            if (pids.Count == 0) return 0;
+
+            SingletonCloser.Result result;
+            try { result = await Task.Run(() => SingletonCloser.Close(pids)); }
+            catch (Exception ex)
+            {
+                if (_unlockFailuresLogged.Add(-1))
+                    ActivityLog.Add(ActivityType.Error, $"Multi-instance: couldn't check Roblox clients ({ex.Message}).");
+                return 0;
+            }
+            finally { _lastUnlockScan = DateTime.Now; }
+
+            foreach (var (pid, _) in result.Closed)
+            {
+                if (_unlockedPids.Add(pid))
+                    ActivityLog.Add(ActivityType.Info, $"Multi-instance: removed Roblox's one-window lock from a client (process {pid}).");
+            }
+            foreach (var (pid, error) in result.Failed)
+            {
+                if (_unlockFailuresLogged.Add(pid))
+                    ActivityLog.Add(ActivityType.Error, $"Multi-instance: {error} (process {pid}). Other clients may close when it opens.");
+            }
+            WriteMultiInstanceDiagnostics(result);
+
+            // With the old clients' locks gone, Reprole can take the lock itself.
+            if (MultiInstance.State == MultiInstanceState.Waiting && MultiInstance.TryActivate())
+            {
+                UpdateMultiInstanceUi();
+                SetStatus("Multi-instance is on now: you can open as many Roblox clients as you like.");
+                ActivityLog.Add(ActivityType.Info, "Multi-instance turned on.");
+            }
+            _unlockedPids.IntersectWith(pids.Concat(result.Closed.Select(c => c.Pid)));
+            return result.Closed.Count;
+        }
+        finally
+        {
+            _unlockGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Notes which Roblox lock objects each client has (once per client) in multiinstance.log,
+    /// to diagnose it if a Roblox update changes how the lock works.
+    /// </summary>
+    private void WriteMultiInstanceDiagnostics(SingletonCloser.Result result)
+    {
+        try
+        {
+            var lines = new List<string>();
+            foreach (var group in result.RobloxObjects.GroupBy(o => o.Pid))
+            {
+                if (!_diagnosedPids.Add(group.Key)) continue;
+                lines.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} Reprole {UpdateChecker.CurrentVersion.ToString(3)}, client {group.Key}, " +
+                          $"multi-instance {MultiInstance.State}:");
+                lines.AddRange(group.Select(o => "    " + o.Name).Distinct());
+            }
+            if (lines.Count == 0) return;
+            Directory.CreateDirectory(Storage.Folder);
+            File.AppendAllLines(Path.Combine(Storage.Folder, "multiinstance.log"), lines);
+        }
+        catch (Exception) { }
     }
 
     private void ReportLaunch(int count, int failed)

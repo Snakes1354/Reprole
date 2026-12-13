@@ -220,7 +220,9 @@ The backup is encrypted with AES-256, and only that password opens it.
 ## How it works
 
 - **Multi-instance:** when Roblox starts, it creates a named lock (`ROBLOX_singletonEvent`, and `ROBLOX_singletonMutex` in older versions)
-  that allows only one client at a time. Reprole takes both names first, so Roblox can't create its lock and each new client starts alongside the others.
+  that allows only one client at a time: a new client that finds it tells the old one to close. Reprole does two things:
+  it takes those names first so Roblox can't create the lock, and it closes the lock inside every running client
+  (like Process Explorer's "Close Handle"). It does this before each launch and keeps checking in the background, so clients you open from the website are covered too.
 - **Launching:** Reprole uses the saved login to get a one-time authentication ticket from `auth.roblox.com`, then starts the Roblox player with it, the same way the website's Play button does.
 - **Storage:** accounts are kept in `%APPDATA%\Reprole\accounts.dat`, encrypted with Windows DPAPI. Only your Windows user on this PC can decrypt the file.
 
@@ -231,15 +233,16 @@ The dot next to **Multi-instance** (top right) shows its state:
 | Dot | Meaning |
 | --- | --- |
 | Green | On: open as many clients as you like. |
-| Orange | Waiting: a Roblox window that was open **before** Reprole started is blocking it. Close that window (or click **Close all Roblox**) and the dot turns green on its own. |
+| Orange | Turning on: Reprole is removing the lock from Roblox windows that were open before it started. It normally turns green within a few seconds. |
 | Grey | Off: each new client closes the previous one. Tick the box to turn it on. |
 
 Things to know:
 
-- **Start Reprole before Roblox.** If Roblox is already open, Reprole offers to close it when you launch.
+- **Roblox windows opened before Reprole** are fine: Reprole removes their lock too.
 - **Keep Reprole open while you play.** Closing Reprole doesn't close your clients, but new ones opened afterwards will close the old ones.
 - If a client closes by itself right after you open another one, Reprole tells you in the status bar and the **Activity log**.
   That means Roblox still enforced one client at a time, usually because a Roblox update changed how it does that. Check for a newer Reprole.
+  `%APPDATA%\Reprole\multiinstance.log` lists the lock objects Reprole saw in each client. Send that file when reporting the problem.
 - The Microsoft Store version of Roblox isn't supported. Install Roblox from roblox.com.
 - Other multi-instance tools (for example Bloxstrap's multi-instance setting) can run alongside Reprole.
 
