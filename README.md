@@ -141,7 +141,7 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 | Check login | Checks that the saved logins still work. |
 | Remove | Removes an account from Reprole (the Roblox account itself is not deleted). It stays in **♻ Recently removed** for 30 days. |
 | Close all Roblox | Closes every running Roblox client. |
-| Activity log | Shows what happened and when: launches, crashes, disconnects, relaunches, expired logins and errors. Also saved to `%APPDATA%\Reprole\activity.log`. |
+| Activity log | Shows what happened and when: launches, crashes, disconnects, relaunches, expired logins, bans and errors. Also saved to `%APPDATA%\Reprole\activity.log`. Filter by event type (or **Problems only**) and search by account or message. |
 | Settings | Choose light or dark theme and a highlight colour, open the getting started guide, set the wait between launches, turn the startup login check on or off, and export or import backups. |
 
 Right-click an account for more: **Log in again** (when its login has expired), copy username, open profile, move up or down.

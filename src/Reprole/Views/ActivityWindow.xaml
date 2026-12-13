@@ -15,6 +15,40 @@
         </DockPanel>
         <TextBlock DockPanel.Dock="Top" Foreground="{DynamicResource Muted}" Margin="0,0,0,8" TextWrapping="Wrap"
                    Text="Newest first. The full history is saved in the log file."/>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock x:Name="CountText" DockPanel.Dock="Right" VerticalAlignment="Center"
+                       Foreground="{DynamicResource Muted}" Margin="12,0,0,0"/>
+            <ComboBox x:Name="KindBox" DockPanel.Dock="Left" Width="170" Height="30" Margin="0,0,8,0"
+                      SelectedIndex="0" SelectionChanged="OnFilterChanged">
+                <ComboBoxItem Content="All events" Tag="All"/>
+                <ComboBoxItem Content="Problems only" Tag="Problems"/>
+                <ComboBoxItem Content="Launches" Tag="Launch"/>
+                <ComboBoxItem Content="Crashes" Tag="Crash"/>
+                <ComboBoxItem Content="Disconnects" Tag="Disconnect"/>
+                <ComboBoxItem Content="Relaunches" Tag="Relaunch"/>
+                <ComboBoxItem Content="Expired logins" Tag="LoginExpired"/>
+                <ComboBoxItem Content="Bans" Tag="Banned"/>
+                <ComboBoxItem Content="Errors" Tag="Error"/>
+                <ComboBoxItem Content="Info" Tag="Info"/>
+            </ComboBox>
+            <Grid>
+                <TextBox x:Name="SearchBox" Padding="6,5" VerticalContentAlignment="Center"
+                         TextChanged="OnFilterChanged"/>
+                <TextBlock Text="Search accounts and messages…" Foreground="{DynamicResource Placeholder}"
+                           Margin="9,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </DockPanel>
         <ListView x:Name="List">
             <ListView.View>
                 <GridView>
