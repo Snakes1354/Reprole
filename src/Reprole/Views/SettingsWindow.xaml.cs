@@ -40,6 +40,7 @@ public partial class SettingsWindow : Window
         NameWindowsBox.IsChecked = settings.NameClientWindows;
         GameTitleBox.IsChecked = settings.ShowGameInTitle;
         SmartWaitBox.IsChecked = settings.SmartLaunchWait;
+        RestoreSessionBox.IsChecked = settings.OfferRestoreSession;
         NameTagsBox.IsChecked = settings.ShowNameTags;
         AutoArrangeBox.IsChecked = settings.AutoArrangeOnLaunch;
         MuteBox.IsChecked = settings.MuteBackgroundClients;
@@ -199,6 +200,7 @@ public partial class SettingsWindow : Window
         _settings.NameClientWindows = NameWindowsBox.IsChecked == true;
         _settings.ShowGameInTitle = GameTitleBox.IsChecked == true;
         _settings.SmartLaunchWait = SmartWaitBox.IsChecked == true;
+        _settings.OfferRestoreSession = RestoreSessionBox.IsChecked == true;
         _settings.ShowNameTags = NameTagsBox.IsChecked == true;
         _settings.AutoArrangeOnLaunch = AutoArrangeBox.IsChecked == true;
         _settings.MuteBackgroundClients = MuteBox.IsChecked == true;

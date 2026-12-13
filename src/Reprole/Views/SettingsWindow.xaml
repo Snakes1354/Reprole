@@ -49,6 +49,8 @@
                     <Slider x:Name="DelaySlider" Minimum="1" Maximum="30" IsSnapToTickEnabled="True" TickFrequency="1"
                             VerticalAlignment="Center" ValueChanged="OnDelayChanged"/>
                 </DockPanel>
+                <CheckBox x:Name="RestoreSessionBox" Content="After a PC restart, offer to reopen the accounts that were playing"
+                          Margin="0,0,0,6"/>
                 <CheckBox x:Name="SmartWaitBox" Content="Open the next account as soon as the previous one's window is up"
                           Margin="0,4,0,4"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12"

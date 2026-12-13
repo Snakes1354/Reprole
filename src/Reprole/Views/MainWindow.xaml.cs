@@ -128,6 +128,16 @@ public partial class MainWindow : Window
         _tracker.ClientExited += OnClientExited;
         _logs.Disconnected += OnClientDisconnected;
 
+        // What was running last time (read before it's updated), for "restore last session".
+        var previousSession = Storage.LoadSession();
+        Storage.SaveSession(new LastSession { SavedAt = DateTime.Now }); // offered once; this run records afresh
+        Application.Current.SessionEnding += (_, _) =>
+        {
+            // Windows is shutting down or restarting: remember what's running before it's all closed.
+            UpdateSession(endedWithWindows: true);
+            _sessionEnding = true;
+        };
+
         // Recognise clients that were still open when Reprole was last closed.
         var adopted = 0;
         foreach (var saved in Storage.LoadClients())
@@ -154,6 +164,8 @@ public partial class MainWindow : Window
             SetStatus($"Updated to Reprole {v}. Your Roblox clients kept running.");
         }
         if (!App.StartLocked) _ = Dispatcher.BeginInvoke(ShowWhatsNewIfUpdated, DispatcherPriority.ApplicationIdle);
+        if (!App.StartLocked && _accountsLoaded && ShouldOfferSession(previousSession))
+            _ = Dispatcher.BeginInvoke(async () => await OfferRestoreSessionAsync(previousSession), DispatcherPriority.ApplicationIdle);
         if (!App.StartLocked && !_settings.SeenGuide && _accounts.Count == 0 && _accountsLoaded)
             _ = Dispatcher.BeginInvoke(ShowGuide, DispatcherPriority.ApplicationIdle);
 
@@ -192,6 +204,7 @@ public partial class MainWindow : Window
         _followTimer.Stop();
         AccruePlaytime();
         Storage.SaveClients(_tracker.Snapshot());
+        try { if (!_sessionEnding) UpdateSession(closing: true); } catch (Exception) { }
         Save();
         // Put every client back to normal.
         _perf?.Dispose();
@@ -259,6 +272,12 @@ public partial class MainWindow : Window
 
             if (_monitorTicks % 3600 == 0 && _accountsLoaded) _ = Task.Run(Storage.DailyBackup);
             if (_monitorTicks % 60 == 0 && _outage != ConnectionState.Ok) _ = RecheckOutageAsync();
+
+            if (_monitorTicks % 10 == 0)
+            {
+                try { UpdateSession(); }
+                catch (Exception) { /* best-effort */ }
+            }
 
             if (_monitorTicks % 3 == 0)
             {
@@ -689,18 +708,154 @@ public partial class MainWindow : Window
             ActivityLog.Add(ActivityType.Info, $"Restarting all clients ({plan.Count}).");
             await CloseClientsAndWaitAsync(plan.Select(p => p.Account));
 
-            // Accounts going to the same game are launched together.
-            var failed = 0;
-            var launched = 0;
-            foreach (var group in plan.GroupBy(p => TargetKey(p.Target)))
-            {
-                if (_stopLaunch || _closing) break;
-                if (launched > 0) await DelayUnlessStopped(TimeSpan.FromSeconds(Math.Max(1, _settings.LaunchDelaySeconds)));
-                var accounts = group.Select(g => g.Account).ToList();
-                failed += await LaunchCoreAsync(accounts, group.First().Target);
-                launched += accounts.Count;
-            }
-            ReportLaunch(plan.Count, failed);
+            await LaunchPlanAsync(plan);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    /// <summary>Launches each account into its own game; accounts going to the same game are launched together.</summary>
+    private async Task LaunchPlanAsync(List<(Account Account, JoinTarget? Target)> plan)
+    {
+        var failed = 0;
+        var launched = 0;
+        foreach (var group in plan.GroupBy(p => TargetKey(p.Target)))
+        {
+            if (_stopLaunch || _closing) break;
+            if (launched > 0) await DelayUnlessStopped(TimeSpan.FromSeconds(Math.Max(1, _settings.LaunchDelaySeconds)));
+            var accounts = group.Select(g => g.Account).ToList();
+            failed += await LaunchCoreAsync(accounts, group.First().Target);
+            launched += accounts.Count;
+        }
+        ReportLaunch(plan.Count, failed);
+    }
+
+    // ----- Clean Roblox files -----
+
+    private async void OnCleanFilesClick(object sender, RoutedEventArgs e)
+    {
+        SetStatus("Looking for Roblox files that can go…");
+        var groups = await Task.Run(RobloxCleaner.Scan);
+        var robloxOpen = RunningClientIds().Count > 0;
+        var usable = groups.Where(g => g.Files.Count > 0 && !(g.NeedsRobloxClosed && robloxOpen)).ToList();
+        var waiting = groups.Where(g => g.Files.Count > 0 && g.NeedsRobloxClosed && robloxOpen).ToList();
+
+        var lines = groups.Where(g => g.Files.Count > 0).Select(g =>
+            $"• {g.Name}: {RobloxCleaner.Size(g.Bytes)} ({g.Files.Count:N0} files), {g.Description}" +
+            (g.NeedsRobloxClosed && robloxOpen ? ". Close all Roblox windows first to clean these." : ""));
+        if (usable.Count == 0)
+        {
+            SetStatus("Nothing to clean.");
+            MessageBox.Show(this,
+                waiting.Count > 0
+                    ? "Roblox's cache can only be cleaned while no Roblox windows are open:\n\n" + string.Join("\n", lines)
+                    : "Roblox's folders are already tidy. Nothing to clean.",
+                "Clean Roblox files", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var total = usable.Sum(g => g.Bytes);
+        if (MessageBox.Show(this,
+                $"Reprole can free {RobloxCleaner.Size(total)}:\n\n{string.Join("\n", lines)}\n\n" +
+                "Roblox makes these again when it needs them; your settings and accounts aren't touched. Delete them?",
+                "Clean Roblox files", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+        {
+            SetStatus("Ready");
+            return;
+        }
+
+        SetStatus("Cleaning…");
+        var (deleted, freed, skipped) = await Task.Run(() => RobloxCleaner.Clean(usable));
+        var msg = $"Freed {RobloxCleaner.Size(freed)} ({deleted:N0} files deleted" + (skipped > 0 ? $", {skipped:N0} in use were left" : "") + ").";
+        SetStatus(msg);
+        ActivityLog.Add(ActivityType.Info, "Cleaned Roblox files: " + msg);
+    }
+
+    // ----- Restore last session -----
+
+    private readonly LastSession _session = new();
+    private bool _sessionEnding;
+    private string _sessionKey = "";
+
+    /// <summary>
+    /// Keeps session.json up to date with the accounts that are running and where. Accounts are
+    /// dropped 2 minutes after their client closes, so clients Windows closes while shutting down
+    /// are still remembered.
+    /// </summary>
+    private void UpdateSession(bool endedWithWindows = false, bool closing = false)
+    {
+        if (_sessionEnding || !_accountsLoaded) return;
+        var now = DateTime.Now;
+        foreach (var c in _tracker.Clients.Where(c => _accounts.Contains(c.Account) && !c.CloseRequested))
+        {
+            var entry = _session.Clients.FirstOrDefault(e => e.UserId == c.Account.UserId);
+            if (entry == null) _session.Clients.Add(entry = new SessionEntry { UserId = c.Account.UserId });
+            entry.LastSeen = now;
+            entry.Target = TargetToRejoin(c);
+        }
+        var keepFor = closing ? TimeSpan.Zero : TimeSpan.FromMinutes(2);
+        if (!endedWithWindows) _session.Clients.RemoveAll(e => now - e.LastSeen > keepFor);
+
+        var key = endedWithWindows + "|" + string.Join(",", _session.Clients.Select(e => $"{e.UserId}:{TargetKey(e.Target)}"));
+        if (key == _sessionKey) return;
+        _sessionKey = key;
+        _session.SavedAt = now;
+        _session.EndedWithWindows = endedWithWindows;
+        Storage.SaveSession(_session);
+    }
+
+    /// <summary>Whether the PC was restarted (or shut down) while accounts were playing, recently enough to offer them back.</summary>
+    private bool ShouldOfferSession(LastSession previous)
+    {
+        if (!_settings.OfferRestoreSession || previous.Clients.Count == 0) return false;
+        if (DateTime.Now - previous.SavedAt > TimeSpan.FromDays(3)) return false;
+        var bootTime = DateTime.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
+        return previous.EndedWithWindows || bootTime > previous.SavedAt;
+    }
+
+    private async Task OfferRestoreSessionAsync(LastSession previous)
+    {
+        if (_busy || _closing) return;
+        var entries = previous.Clients
+            .Select(e => (Entry: e, Account: _accounts.FirstOrDefault(a => a.UserId == e.UserId)))
+            .Where(x => x.Account != null && _tracker.FindByAccount(x.Account) == null && !x.Account.IsBanned)
+            .Select(x => (x.Entry, Account: x.Account!))
+            .ToList();
+        if (entries.Count == 0) return;
+
+        // Game names for the list.
+        var names = new Dictionary<long, string>();
+        foreach (var placeId in entries.Select(x => x.Entry.Target?.PlaceId ?? 0).Where(p => p > 0).Distinct())
+        {
+            var name = _settings.RecentPlaces.FirstOrDefault(p => p.PlaceId == placeId && !p.Name.StartsWith("Place "))?.Name;
+            try { name ??= await RobloxApi.GetPlaceNameAsync(placeId); } catch (Exception) { }
+            names[placeId] = name ?? $"place {placeId}";
+        }
+        string DescribeWhere(Account a)
+        {
+            var t = entries.First(x => x.Account == a).Entry.Target;
+            if (t == null || t.PlaceId <= 0) return "home screen";
+            var game = names.GetValueOrDefault(t.PlaceId, $"place {t.PlaceId}");
+            return t.IsPrivateServer ? $"{game}, private server" : game;
+        }
+
+        var picker = new AccountPickerWindow(entries.Select(x => x.Account).ToList(), entries.Select(x => x.Account.UserId).ToList(), "",
+            header: $"Your PC restarted while {(entries.Count == 1 ? "this account was" : $"these {entries.Count} accounts were")} playing. " +
+                    "Reopen them, each in the game it was in?",
+            okText: "Reopen", describe: DescribeWhere, plainDetail: true)
+        { Owner = this, Title = "Restore last session" };
+        if (picker.ShowDialog() != true) return;
+
+        if (_busy) { SetStatus("Another launch is running. Try again when it's finished."); return; }
+        if (await ConfirmLaunchAsync(picker.Picked) is not { } ok) return;
+        var plan = ok.Select(a => (a, entries.First(x => x.Account == a).Entry.Target)).ToList();
+        SetBusy(true);
+        try
+        {
+            ActivityLog.Add(ActivityType.Info, $"Restoring last session: reopening {plan.Count} account(s).");
+            await LaunchPlanAsync(plan);
         }
         finally
         {

@@ -21,6 +21,7 @@ public static class Storage
     private static string AccountsPath => Path.Combine(Folder, "accounts.dat");
     private static string SettingsPath => Path.Combine(Folder, "settings.json");
     private static string ClientsPath => Path.Combine(Folder, "clients.json");
+    private static string SessionPath => Path.Combine(Folder, "session.json");
 
     // ----- Accounts -----
     //
@@ -335,6 +336,24 @@ public static class Storage
         catch (IOException) { }
     }
 
+    /// <summary>The accounts that were running last time, to offer reopening them after a PC restart.</summary>
+    public static LastSession LoadSession()
+    {
+        try
+        {
+            if (File.Exists(SessionPath))
+                return JsonSerializer.Deserialize<LastSession>(File.ReadAllText(SessionPath), Json) ?? new();
+        }
+        catch (JsonException) { }
+        return new();
+    }
+
+    public static void SaveSession(LastSession session)
+    {
+        try { WriteAtomic(SessionPath, JsonSerializer.SerializeToUtf8Bytes(session, Json)); }
+        catch (IOException) { }
+    }
+
     private static void WriteAtomic(string path, byte[] data)
     {
         Directory.CreateDirectory(Folder);
@@ -342,4 +361,26 @@ public static class Storage
         File.WriteAllBytes(tmp, data);
         File.Move(tmp, path, overwrite: true);
     }
+}
+
+/// <summary>Which accounts were playing, and where, the last time Reprole was running.</summary>
+public sealed class LastSession
+{
+    public DateTime SavedAt { get; set; }
+
+    /// <summary>Saved as Windows was shutting down, restarting or signing out.</summary>
+    public bool EndedWithWindows { get; set; }
+
+    public List<SessionEntry> Clients { get; set; } = new();
+}
+
+public sealed class SessionEntry
+{
+    public long UserId { get; set; }
+
+    /// <summary>Where to send it back to (null: the Roblox home screen).</summary>
+    public JoinTarget? Target { get; set; }
+
+    /// <summary>Last time its client was seen running.</summary>
+    public DateTime LastSeen { get; set; }
 }

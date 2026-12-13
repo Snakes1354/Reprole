@@ -8,6 +8,11 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 19, 0), new[]
+        {
+            "Restore last session: after your PC restarts, Reprole offers to reopen the accounts that were playing, each back in its game.",
+            "🧽 Clean Roblox files: frees disk space by deleting old Roblox log files, leftover update downloads and the web cache.",
+        }),
         new(new Version(1, 18, 0), new[]
         {
             "Faster launches: each account opens as soon as the previous client's window is up, instead of waiting a fixed time (Settings → Launching).",

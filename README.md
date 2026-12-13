@@ -32,6 +32,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Backups:** export your accounts to a password-protected file to move them to another PC.
 - **Auto-update:** new versions download and install themselves, and your Roblox clients stay open. A **What's new** window shows what changed.
 - **Automatic backups:** a copy of your saved accounts every day for the last 7 days, to undo mistakes.
+- **Restore last session:** after a PC restart, reopen the accounts that were playing in one click.
 - **Restart all and outage warning:** restart every client in one click, and auto-relaunch waits while Roblox is down.
 
 ## Download
@@ -135,6 +136,7 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 | **🔑 Re-login expired…** | Opens the Roblox login for every account whose login expired, one after another, with the username filled in |
 | **🤝 Friend my accounts…** | Makes your accounts (the selected ones, or all) friends with each other: one sends the request and the other accepts. Roblox sometimes asks for a captcha; those pairs are listed so you can do them on roblox.com |
 | **♻ Recently removed…** | Puts back accounts you removed in the last 30 days, with their login. **Delete forever** erases them straight away |
+| **🧽 Clean Roblox files…** | Frees disk space: deletes Roblox log files older than a day (each client writes its own, so they pile up), leftover update downloads and the web cache. It shows how much it will free first. The cache is only cleaned while no Roblox windows are open |
 | **🧹 Clean up…** | Finds accounts whose login has expired or that are banned and removes the ones you tick |
 | Add via cookie | Adds an account from a pasted `.ROBLOSECURITY` cookie. |
 | Import cookies from file | Adds many accounts at once from a text file with one cookie per line (`user:pass:cookie` lines work too). |
@@ -171,6 +173,7 @@ Double-clicking an account whose login has expired offers to log in again. The u
 - **Roblox outages:** before relaunching, Reprole checks that Roblox's servers are answering. If Roblox (or your internet) is down, a yellow banner says so,
   and the relaunches wait. Reprole checks again every minute and relaunches them by itself once it's back. It only checks whether Roblox's servers answer, so an outage of just the game servers can still go unnoticed.
 - Right-click an account and choose **Close this account's client** to close just that one.
+- **Restore last session:** if your PC restarts (or shuts down) while accounts are playing, Reprole offers to reopen them next time, each back in the game it was in. Untick any you don't want. Turn it off in **Settings → Launching**.
 
 Each option can be turned off in **Settings**. These work for clients launched from Reprole. If you close and reopen Reprole,
 it recognises clients that are still open and keeps tracking them.

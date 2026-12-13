@@ -200,6 +200,8 @@
                     <TextBlock Text="APP" Style="{StaticResource SectionLabel}"/>
                     <Button Content="☰  Activity log" Click="OnActivityClick"/>
                     <Button Content="⚙  Settings" Click="OnSettingsClick"/>
+                    <Button Content="🧽  Clean Roblox files…" Click="OnCleanFilesClick"
+                            ToolTip="Free disk space: delete old Roblox log files, leftover update downloads and the web cache"/>
                     <Button x:Name="LockButton" Content="🔒  Lock" Click="OnLockClick" Visibility="Collapsed"
                             ToolTip="Hide Reprole until your master password is typed. Roblox windows keep running."/>
                 </StackPanel>

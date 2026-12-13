@@ -38,7 +38,7 @@
                                     <TextBlock Text="{Binding Account.Label}" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding Account.Username, StringFormat=' (@{0})'}" VerticalAlignment="Center"
                                                Foreground="{DynamicResource Muted}"/>
-                                    <TextBlock Text="{Binding Detail}" VerticalAlignment="Center" Foreground="#E5484D"/>
+                                    <TextBlock Text="{Binding Detail}" VerticalAlignment="Center" Foreground="{Binding DetailBrush}"/>
                                 </StackPanel>
                             </CheckBox>
                         </DataTemplate>

@@ -81,6 +81,9 @@ public sealed class AppSettings
     /// <summary>Add the game's name to each Roblox window's title (with window naming on).</summary>
     public bool ShowGameInTitle { get; set; } = true;
 
+    /// <summary>After a PC restart, offer to reopen the accounts that were running.</summary>
+    public bool OfferRestoreSession { get; set; } = true;
+
     /// <summary>Keep the Live previews window above other windows.</summary>
     public bool PreviewsOnTop { get; set; }
 
