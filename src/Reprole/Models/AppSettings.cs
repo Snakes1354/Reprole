@@ -75,6 +75,15 @@ public sealed class AppSettings
     /// <summary>Whether the getting started guide has been shown (it opens by itself once).</summary>
     public bool SeenGuide { get; set; }
 
+    /// <summary>Open the next account as soon as the previous client's window is up, instead of a fixed wait.</summary>
+    public bool SmartLaunchWait { get; set; } = true;
+
+    /// <summary>Add the game's name to each Roblox window's title (with window naming on).</summary>
+    public bool ShowGameInTitle { get; set; } = true;
+
+    /// <summary>Keep the Live previews window above other windows.</summary>
+    public bool PreviewsOnTop { get; set; }
+
     /// <summary>Tile the Roblox windows side by side after launching accounts.</summary>
     public bool AutoArrangeOnLaunch { get; set; } = true;
 

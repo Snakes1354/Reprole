@@ -46,9 +46,10 @@ Keep Reprole.exe in a folder you own, like Desktop, Documents or Downloads, so i
 
 1. **Close every Roblox window**, then start Reprole. The dot next to **Multi-instance** turns green.
 2. Click **Add via Roblox login** and log in. The window closes by itself and the account appears in the list.
-   Repeat this for each account. Each login uses its own private browser session, so adding one account doesn't log out another.
+   Reprole then offers to add another straight away, so you can add all your accounts in one go.
+   Each login uses its own private browser session, so adding one account doesn't log out another.
 3. Select one or more accounts (Ctrl/Shift-click) and click **Launch**, or double-click an account.
-   When you launch several accounts, Reprole waits a few seconds between each client. Click **■ Stop launching** to cancel the ones still waiting.
+   When you launch several accounts, Reprole opens each one as soon as the previous client's window is up (or waits a fixed time, if you turn that off in **Settings → Launching**). Click **■ Stop launching** to cancel the ones still waiting.
    To always open them in the same order (for example, main first), give them a **launch order** number in **Edit details**.
 4. To go straight into a game, see **Joining a game** below.
 5. Keep Reprole open while you play. Multi-instance only works while Reprole is running.
@@ -149,12 +150,12 @@ Double-clicking an account whose login has expired offers to log in again. The u
 
 ### Roblox windows
 
-- **Window names:** every Roblox window launched from Reprole is titled with its account name (for example `MainAlt - Roblox`),
+- **Window names:** every Roblox window launched from Reprole is titled with its account name and the game it's in (for example `MainAlt - Adopt Me! - Roblox`),
   so you can tell them apart in the taskbar and with Alt+Tab.
 - **Name tags:** a small label with the account's name sits in the top-left corner of each Roblox window, so you can tell them apart even in full screen. It ignores the mouse, so clicks go straight to the game.
 - **Auto-arrange:** after you launch accounts, Reprole waits for their windows to open and tiles all Roblox windows side by side (when 2 or more are open), as if you'd clicked **Arrange in grid**.
 - **Show window:** right-click an account and choose **Show window**, or double-click an account that's already running, to bring its Roblox window to the front (restoring it if it's minimized).
-- **🖼 Live previews** opens a window with a small live picture of every Roblox window opened from Reprole. Click one to switch to that client. Minimized windows show as "Minimized" until you click them.
+- **🖼 Live previews** opens a window with a small live picture of every Roblox window opened from Reprole. Click one to switch to that client. Minimized windows show as "Minimized" until you click them. Tick **Keep on top** to keep the previews above the Roblox windows while you play.
 - **⟳ Restart all clients** closes every Roblox client opened from Reprole and opens each one again in the game it was in (the same game, not necessarily the same server). Handy when clients get laggy after hours of play.
 - **Arrange in grid** tiles all Roblox windows to fill your screen. **Arrange small** makes each one 640×400 and tiles them from the top-left.
 - **Mute background clients:** while two or more clients are running, only the one you last clicked plays sound.

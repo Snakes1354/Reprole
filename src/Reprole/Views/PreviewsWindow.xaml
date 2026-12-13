@@ -4,10 +4,21 @@
         Title="Live previews" Width="760" Height="520" MinWidth="320" MinHeight="240"
         WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="13"
         Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Border}"
+                BorderThickness="0,0,0,1" Padding="12,6">
+            <DockPanel>
+                <CheckBox x:Name="OnTopBox" DockPanel.Dock="Right" Content="Keep on top" VerticalAlignment="Center"
+                          ToolTip="Keep this window above the Roblox windows while you play"
+                          Checked="OnTopChanged" Unchecked="OnTopChanged"/>
+                <TextBlock Text="Click a window to switch to it." Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
     <Grid>
         <UniformGrid x:Name="Cells" Margin="8"/>
         <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                    Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="20"
                    Text="No Roblox windows from Reprole are open.&#x0a;Launch some accounts and they'll appear here."/>
     </Grid>
+    </DockPanel>
 </Window>

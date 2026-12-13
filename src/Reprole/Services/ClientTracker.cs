@@ -27,6 +27,9 @@ public sealed class TrackedClient : IDisposable
     /// <summary>The client's game window, remembered because Windows hides a frozen window behind a stand-in.</summary>
     public IntPtr Window { get; set; }
 
+    /// <summary>The game it's in, for its window title (null: not in a game, or not known yet).</summary>
+    public string? GameName { get; set; }
+
     /// <summary>Set once the client has got into its game, so it's no longer checked for being stuck.</summary>
     public bool Joined { get; set; }
 
@@ -115,7 +118,9 @@ public sealed partial class ClientTracker : IDisposable
             {
                 var hwnd = Native.FindMainWindow(client.Pid);
                 if (hwnd == IntPtr.Zero) continue;
-                var title = $"{client.Account.Label} - Roblox";
+                var title = client.GameName is { Length: > 0 } game
+                    ? $"{client.Account.Label} - {game} - Roblox"
+                    : $"{client.Account.Label} - Roblox";
                 if (Native.GetTitle(hwnd) != title) Native.SetTitle(hwnd, title);
             }
         }

@@ -34,14 +34,23 @@ public partial class PreviewsWindow : Window
     private readonly List<Cell> _cells = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private IntPtr _handle;
+    private readonly Action<bool> _saveOnTop;
+    private readonly bool _ready;
 
     /// <param name="clients">The open clients with their game windows, in list order.</param>
     /// <param name="show">Brings an account's client to the front.</param>
-    public PreviewsWindow(Func<IEnumerable<(int Pid, IntPtr Window, Account Account)>> clients, Action<Account> show)
+    /// <param name="onTop">Start above other windows.</param>
+    /// <param name="saveOnTop">Remembers the Keep on top choice.</param>
+    public PreviewsWindow(Func<IEnumerable<(int Pid, IntPtr Window, Account Account)>> clients, Action<Account> show,
+        bool onTop, Action<bool> saveOnTop)
     {
         InitializeComponent();
         _clients = clients;
         _show = show;
+        _saveOnTop = saveOnTop;
+        OnTopBox.IsChecked = onTop;
+        Topmost = onTop;
+        _ready = true;
         SourceInitialized += (_, _) => _handle = new WindowInteropHelper(this).Handle;
         Loaded += (_, _) => { Refresh(); _timer.Start(); };
         _timer.Tick += (_, _) => Refresh();
@@ -52,6 +61,13 @@ public partial class PreviewsWindow : Window
             foreach (var c in _cells) Unregister(c);
             _cells.Clear();
         };
+    }
+
+    private void OnTopChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        Topmost = OnTopBox.IsChecked == true;
+        _saveOnTop(Topmost);
     }
 
     /// <summary>Adds tiles for new clients, removes closed ones, and keeps the pictures in place.</summary>

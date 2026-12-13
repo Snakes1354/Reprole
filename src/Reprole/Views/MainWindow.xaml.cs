@@ -260,6 +260,12 @@ public partial class MainWindow : Window
             if (_monitorTicks % 3600 == 0 && _accountsLoaded) _ = Task.Run(Storage.DailyBackup);
             if (_monitorTicks % 60 == 0 && _outage != ConnectionState.Ok) _ = RecheckOutageAsync();
 
+            if (_monitorTicks % 3 == 0)
+            {
+                try { UpdateGameNames(); }
+                catch (Exception) { /* titles are cosmetic */ }
+            }
+
             if (_monitorTicks % FrozenCheckSeconds == 0)
             {
                 try { CheckFrozenClients(); }
@@ -478,6 +484,45 @@ public partial class MainWindow : Window
 
     private const int FrozenCheckSeconds = 5;
 
+    // ----- Game names in window titles -----
+
+    private readonly Dictionary<long, string?> _placeNames = new(); // null: being looked up, or not found
+
+    /// <summary>Works out which game each client is in, for its window title.</summary>
+    private void UpdateGameNames()
+    {
+        foreach (var c in _tracker.Clients)
+        {
+            var placeId = _settings.ShowGameInTitle && _logs.GetJobId(c.Pid) != null ? _logs.GetPlaceId(c.Pid) : 0;
+            if (placeId <= 0) { c.GameName = null; continue; }
+            if (_placeNames.TryGetValue(placeId, out var name)) { c.GameName = name; continue; }
+
+            // Names Reprole already knows, then Roblox.
+            var known = _settings.RecentPlaces.FirstOrDefault(p => p.PlaceId == placeId && !p.Name.StartsWith("Place "))?.Name;
+            if (known != null) { _placeNames[placeId] = c.GameName = ShortGameName(known); continue; }
+            _placeNames[placeId] = null;
+            _ = LookUpPlaceNameAsync(placeId);
+        }
+    }
+
+    private async Task LookUpPlaceNameAsync(long placeId)
+    {
+        var name = await RobloxApi.GetPlaceNameAsync(placeId);
+        if (name != null)
+        {
+            _placeNames[placeId] = ShortGameName(name);
+            return;
+        }
+        await Task.Delay(TimeSpan.FromMinutes(5)); // try again later
+        _placeNames.Remove(placeId);
+    }
+
+    private static string ShortGameName(string name)
+    {
+        name = name.Trim();
+        return name.Length > 40 ? name[..39].TrimEnd() + "…" : name;
+    }
+
     /// <summary>The game a client is in, to reopen it there (private servers keep their link; null: the home screen).</summary>
     private JoinTarget? TargetToRejoin(TrackedClient client)
     {
@@ -588,7 +633,9 @@ public partial class MainWindow : Window
         _previews = new PreviewsWindow(
             () => _tracker.Clients.OrderBy(c => _accounts.IndexOf(c.Account))
                 .Select(c => (c.Pid, GameWindowOf(c), c.Account)).ToList(),
-            a => ShowClientWindow(a)) { Owner = this };
+            a => ShowClientWindow(a),
+            _settings.PreviewsOnTop,
+            onTop => { _settings.PreviewsOnTop = onTop; Storage.SaveSettings(_settings); }) { Owner = this };
         _previews.Closed += (_, _) => _previews = null;
         _previews.Show();
     }
@@ -2120,18 +2167,21 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task WaitForClientToStartAsync(DateTime launchedAt)
     {
-        var minimum = launchedAt + TimeSpan.FromSeconds(Math.Max(1, _settings.LaunchDelaySeconds));
-        if (MultiInstance.State != MultiInstanceState.Off)
+        // Smart wait: carry on as soon as the new client's game window is up (with a short minimum),
+        // instead of always waiting the fixed time from Settings.
+        var smart = _settings.SmartLaunchWait;
+        var minimum = launchedAt + TimeSpan.FromSeconds(smart ? 2 : Math.Max(1, _settings.LaunchDelaySeconds));
+        int? newPid = null;
+        if (MultiInstance.State != MultiInstanceState.Off || smart)
         {
             // Wait (up to 20 s) for the new client's process.
-            int? newPid = null;
             for (var i = 0; i < 40 && newPid == null && !_closing && !_stopLaunch; i++)
             {
                 newPid = RunningClientIds().Except(_pidsBeforeLaunch).Cast<int?>().FirstOrDefault();
                 if (newPid == null) await Task.Delay(500);
             }
 
-            if (newPid is { } pid)
+            if (newPid is { } pid && MultiInstance.State != MultiInstanceState.Off)
             {
                 // Remove its lock as soon as it appears. If clients haven't been seen to make one
                 // (Reprole's own lock stopped them), a couple of checks is enough.
@@ -2144,6 +2194,21 @@ public partial class MainWindow : Window
                 if (_unlockedPids.Contains(pid)) _clientsCreateLock = true;
                 else _clientsCreateLock ??= false;
             }
+        }
+
+        if (smart && newPid is { } started)
+        {
+            // Its game window means it has started up (and read its settings). At most 45 s.
+            var deadline = launchedAt + TimeSpan.FromSeconds(45);
+            while (DateTime.Now < deadline && !_closing && !_stopLaunch)
+            {
+                var hwnd = Native.FindMainWindow(started);
+                if (hwnd != IntPtr.Zero && Native.IsGameWindow(hwnd)) break;
+                if (!RunningClientIds().Contains(started)) break; // it closed
+                await Task.Delay(500);
+            }
+            var settled = DateTime.Now + TimeSpan.FromSeconds(1);
+            if (settled > minimum) minimum = settled;
         }
 
         var left = minimum - DateTime.Now;
@@ -2270,9 +2335,21 @@ public partial class MainWindow : Window
 
     private async void OnAddLoginClick(object sender, RoutedEventArgs e)
     {
-        var login = new LoginWindow { Owner = this };
-        if (login.ShowDialog() == true && login.Cookie != null)
-            await AddAccountAsync(login.Cookie);
+        // Offer the next login straight away, so adding many accounts goes quickly.
+        var added = 0;
+        while (true)
+        {
+            var login = new LoginWindow { Owner = this };
+            if (added > 0) login.Title = $"Add account {added + 1}";
+            if (login.ShowDialog() != true || login.Cookie == null) break;
+            var account = await AddAccountAsync(login.Cookie);
+            if (account == null) break;
+            added++;
+            if (MessageBox.Show(this, $"{account.Label} (@{account.Username}) was added.\n\nAdd another account now?",
+                    "Add via Roblox login", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                break;
+        }
+        if (added > 1) SetStatus($"Added {added} accounts.");
     }
 
     private async void OnAddCookieClick(object sender, RoutedEventArgs e)
@@ -2295,7 +2372,8 @@ public partial class MainWindow : Window
         catch (Exception) { /* the clipboard is busy */ }
     }
 
-    private async Task AddAccountAsync(string rawCookie)
+    /// <summary>Adds (or updates) an account from a login cookie. Returns it, or null if that failed.</summary>
+    private async Task<Account?> AddAccountAsync(string rawCookie)
     {
         SetBusy(true);
         SetStatus("Checking account…");
@@ -2310,7 +2388,7 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, ex.Message, "Couldn't add account", MessageBoxButton.OK, MessageBoxImage.Warning);
             SetStatus("Ready");
-            return;
+            return null;
         }
         finally
         {
@@ -2321,6 +2399,7 @@ public partial class MainWindow : Window
         AccountList.ScrollIntoView(account);
         await RefreshDetailsAsync(new List<Account> { account }, checkLogins: false);
         account.Robux = await SafeRobuxAsync(account);
+        return account;
     }
 
     /// <summary>Checks a cookie and adds the account, or updates its login if it's already in the list.</summary>

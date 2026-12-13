@@ -8,6 +8,13 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 18, 0), new[]
+        {
+            "Faster launches: each account opens as soon as the previous client's window is up, instead of waiting a fixed time (Settings → Launching).",
+            "Add several in a row: after adding an account, Reprole offers to add another straight away.",
+            "Window titles show the game too, for example \"MainAlt - Adopt Me! - Roblox\".",
+            "Live previews has a Keep on top switch, so it stays above the Roblox windows.",
+        }),
         new(new Version(1, 17, 0), new[]
         {
             "🖼 Live previews: a window with a live picture of every Roblox window. Click one to switch to it.",
