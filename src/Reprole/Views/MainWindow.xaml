@@ -181,6 +181,11 @@
                     </TextBlock>
                 </Grid>
             </DockPanel>
+            <Border DockPanel.Dock="Top" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Border}"
+                    BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,10">
+                <TextBlock x:Name="SummaryText" TextWrapping="Wrap"
+                           ToolTip="Totals across all your accounts. Online status refreshes every 30 seconds."/>
+            </Border>
             <Grid>
                 <ListView x:Name="AccountList" SelectionMode="Extended"
                           MouseDoubleClick="OnListDoubleClick" SelectionChanged="OnSelectionChanged">
@@ -230,8 +235,15 @@
                                                        Stretch="UniformToFill"/>
                                             </Border>
                                             <StackPanel VerticalAlignment="Center" MaxWidth="160">
-                                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold"
-                                                           TextTrimming="CharacterEllipsis"/>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis" MaxWidth="110"/>
+                                                    <Border Background="#E5484D" CornerRadius="3" Padding="5,0" Margin="6,0,0,0"
+                                                            VerticalAlignment="Center" ToolTip="{Binding BanStatus}"
+                                                            Visibility="{Binding IsBanned, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="BANNED" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                    </Border>
+                                                </StackPanel>
                                                 <TextBlock Text="{Binding Note}" FontSize="11" Foreground="{DynamicResource Muted}"
                                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding Note}"
                                                            Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibility}}"/>

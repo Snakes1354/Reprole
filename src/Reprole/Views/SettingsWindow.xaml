@@ -81,6 +81,39 @@
                 <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,16"
                            Text="Reopens the same account in the same game. Closing a client yourself won't relaunch it. At most 3 relaunches per account every 10 minutes. Disconnects are detected from Roblox's log files."/>
 
+                <CheckBox x:Name="MinimizeBox" Content="Minimize the other clients when I switch to one" Margin="0,0,0,4"/>
+                <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,16"
+                           Text="Minimized clients use much less GPU. Only while 2 or more clients are running."/>
+
+                <TextBlock Text="ANTI-AFK" Style="{StaticResource Section}"/>
+                <CheckBox x:Name="AntiAfkBox" Content="Stop Roblox kicking idle clients after 20 minutes" FontWeight="SemiBold"
+                          Margin="0,0,0,8" Click="OnAntiAfkClick"/>
+                <StackPanel x:Name="AntiAfkOptions" Margin="20,0,0,0">
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock x:Name="AfkLabel" DockPanel.Dock="Right" Width="50" TextAlignment="Right"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="Press a key every" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Slider x:Name="AfkSlider" Minimum="1" Maximum="19" IsSnapToTickEnabled="True" TickFrequency="1"
+                                VerticalAlignment="Center" ValueChanged="OnAfkChanged"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="Key" VerticalAlignment="Center" Width="60"/>
+                        <ComboBox x:Name="AfkKeyBox" Width="230" Height="30" HorizontalAlignment="Left">
+                            <ComboBoxItem Content="Space (jump)" Tag="Space"/>
+                            <ComboBoxItem Content="Right arrow (turn camera)" Tag="Right"/>
+                        </ComboBox>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock Text="Method" VerticalAlignment="Center" Width="60"/>
+                        <ComboBox x:Name="AfkMethodBox" Width="230" Height="30" HorizontalAlignment="Left">
+                            <ComboBoxItem Content="Quiet (no window switching)" Tag="Quiet"/>
+                            <ComboBoxItem Content="Reliable (flicks to each window)" Tag="Reliable"/>
+                        </ComboBox>
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,16"
+                               Text="The client you're playing is skipped. If idle clients still get kicked, switch to Reliable: it briefly brings each idle window forward to press the key, then switches back (it waits while you're typing)."/>
+                </StackPanel>
+
                 <TextBlock Text="DISCORD NOTIFICATIONS" Style="{StaticResource Section}"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,6"
                            Text="Paste a webhook link (Discord channel → Edit channel → Integrations → Webhooks → Copy webhook URL). Leave it empty to turn notifications off."/>

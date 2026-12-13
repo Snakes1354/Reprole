@@ -41,6 +41,15 @@ public partial class SettingsWindow : Window
         UpdatesBox.IsChecked = settings.CheckForUpdates;
         RejoinBox.IsChecked = settings.AutoRejoinOnDisconnect;
         ClipboardBox.IsChecked = settings.FillGameFromClipboard;
+        MinimizeBox.IsChecked = settings.AutoMinimizeBackground;
+        AntiAfkBox.IsChecked = settings.AntiAfkEnabled;
+        AfkSlider.Value = Math.Clamp(settings.AntiAfkIntervalMinutes, 1, 19);
+        OnAfkChanged(this, null!);
+        AfkKeyBox.SelectedItem = AfkKeyBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == settings.AntiAfkKey) ?? AfkKeyBox.Items[0];
+        AfkMethodBox.SelectedItem = AfkMethodBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == settings.AntiAfkMethod) ?? AfkMethodBox.Items[0];
+        OnAntiAfkClick(this, null!);
         WebhookBox.Text = settings.DiscordWebhookUrl;
         NotifyCrashBox.IsChecked = settings.NotifyCrashes;
         NotifyDisconnectBox.IsChecked = settings.NotifyDisconnects;
@@ -81,6 +90,14 @@ public partial class SettingsWindow : Window
             MessageBox.Show(this, error, "Discord", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
+    private void OnAntiAfkClick(object sender, RoutedEventArgs e) =>
+        AntiAfkOptions.IsEnabled = AntiAfkBox.IsChecked == true;
+
+    private void OnAfkChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (AfkLabel != null) AfkLabel.Text = $"{(int)AfkSlider.Value} min";
+    }
+
     private void OnOptimizeClick(object sender, RoutedEventArgs e) =>
         OptimizeOptions.IsEnabled = OptimizeBox.IsChecked == true;
 
@@ -119,6 +136,11 @@ public partial class SettingsWindow : Window
         _settings.CheckForUpdates = UpdatesBox.IsChecked == true;
         _settings.AutoRejoinOnDisconnect = RejoinBox.IsChecked == true;
         _settings.FillGameFromClipboard = ClipboardBox.IsChecked == true;
+        _settings.AutoMinimizeBackground = MinimizeBox.IsChecked == true;
+        _settings.AntiAfkEnabled = AntiAfkBox.IsChecked == true;
+        _settings.AntiAfkIntervalMinutes = (int)AfkSlider.Value;
+        _settings.AntiAfkKey = (AfkKeyBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Space";
+        _settings.AntiAfkMethod = (AfkMethodBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Quiet";
         _settings.NotifyCrashes = NotifyCrashBox.IsChecked == true;
         _settings.NotifyDisconnects = NotifyDisconnectBox.IsChecked == true;
         _settings.NotifyExpiredLogins = NotifyExpiredBox.IsChecked == true;
