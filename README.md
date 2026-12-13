@@ -195,7 +195,7 @@ For even less lag, in each background client open Roblox's in-game **Settings** 
 
 ### Updates
 
-Reprole checks for a new version when it starts and every 6 hours after that. When it finds one, it:
+Reprole checks for a new version when it starts and every 30 minutes after that. The version you have is shown in the window title. When it finds one, it:
 
 1. waits for any launch in progress to finish,
 2. downloads the new Reprole.exe and checks it against the SHA-256 fingerprint published with the release (it won't install a file that doesn't match),
@@ -203,7 +203,9 @@ Reprole checks for a new version when it starts and every 6 hours after that. Wh
 
 Your Roblox clients keep running throughout, and the new version picks them up again.
 
-To be asked first instead, turn off **Settings → Install updates automatically**. A banner will then show **Update now** when a version is out. **Settings → Check for updates now** checks straight away.
+If a download drops, it retries. If GitHub can't be reached, the reason goes in the activity log and Reprole tries again in 30 minutes. **Settings → Check for updates now** checks and installs straight away.
+
+To be asked first instead, turn off **Settings → Install updates automatically**. A banner will then show **Update now** when a version is out.
 
 If the update can't be installed (for example, Reprole.exe is in a folder like Program Files that Windows won't let it change), the banner offers **Download manually**.
 

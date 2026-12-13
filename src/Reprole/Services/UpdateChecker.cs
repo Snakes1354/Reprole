@@ -19,46 +19,91 @@ public static class UpdateChecker
     public static Version CurrentVersion =>
         Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
 
-    /// <summary>Returns the newer release, or null if this is the latest version (or the check failed).</summary>
-    public static async Task<UpdateInfo?> CheckAsync()
+    private const string RepoUrl = "https://github.com/snakes1354/reprole";
+
+    /// <summary>The newer release (null if this is the latest version), or why the check failed.</summary>
+    public sealed record Result(UpdateInfo? Update, string? Error);
+
+    /// <summary>
+    /// Looks for a newer release. Asks the GitHub API first; if that fails (it allows only 60 checks
+    /// an hour per internet connection, which a shared connection can use up), reads the version
+    /// from where github.com's "latest release" page redirects to.
+    /// </summary>
+    public static async Task<Result> CheckAsync()
     {
+        string apiError;
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Reprole-update-check");
-            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-            using var doc = JsonDocument.Parse(await http.GetStringAsync(ApiUrl));
-            var root = doc.RootElement;
-
-            var tag = root.GetProperty("tag_name").GetString()?.TrimStart('v', 'V');
-            var page = root.GetProperty("html_url").GetString() ?? ReleasesUrl;
-            if (!Version.TryParse(tag, out var latest)) return null;
-
-            var current = CurrentVersion;
-            var currentComparable = new Version(current.Major, current.Minor, Math.Max(current.Build, 0));
-            var latestComparable = new Version(latest.Major, latest.Minor, Math.Max(latest.Build, 0));
-            if (latestComparable <= currentComparable) return null;
-
-            string? exeUrl = null, shaUrl = null, digest = null;
-            if (root.TryGetProperty("assets", out var assets))
-            {
-                foreach (var a in assets.EnumerateArray())
-                {
-                    var name = a.GetProperty("name").GetString();
-                    var url = a.GetProperty("browser_download_url").GetString();
-                    if (name == "Reprole.exe")
-                    {
-                        exeUrl = url;
-                        if (a.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String) digest = d.GetString();
-                    }
-                    else if (name == "Reprole.exe.sha256") shaUrl = url;
-                }
-            }
-            return new UpdateInfo(latestComparable, page, exeUrl, shaUrl, digest);
+            return new Result(await CheckApiAsync(), null);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return null; // offline, rate-limited or no release yet
+            apiError = ex.Message;
         }
+
+        try
+        {
+            return new Result(await CheckRedirectAsync(), null);
+        }
+        catch (Exception ex)
+        {
+            return new Result(null, $"Couldn't reach GitHub to check for updates ({ex.Message}; {apiError}).");
+        }
+    }
+
+    private static bool IsNewer(Version latest) => Normalize(latest) > Normalize(CurrentVersion);
+
+    private static Version Normalize(Version v) => new(v.Major, v.Minor, Math.Max(v.Build, 0));
+
+    private static async Task<UpdateInfo?> CheckApiAsync()
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Reprole-update-check");
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        using var res = await http.GetAsync(ApiUrl);
+        if (!res.IsSuccessStatusCode) throw new HttpRequestException($"GitHub API answered {(int)res.StatusCode}");
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        var root = doc.RootElement;
+
+        var tag = root.GetProperty("tag_name").GetString()?.TrimStart('v', 'V');
+        var page = root.GetProperty("html_url").GetString() ?? ReleasesUrl;
+        if (!Version.TryParse(tag, out var latest)) throw new FormatException($"unexpected release name \"{tag}\"");
+        if (!IsNewer(latest)) return null;
+
+        string? exeUrl = null, shaUrl = null, digest = null;
+        if (root.TryGetProperty("assets", out var assets))
+        {
+            foreach (var a in assets.EnumerateArray())
+            {
+                var name = a.GetProperty("name").GetString();
+                var url = a.GetProperty("browser_download_url").GetString();
+                if (name == "Reprole.exe")
+                {
+                    exeUrl = url;
+                    if (a.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String) digest = d.GetString();
+                }
+                else if (name == "Reprole.exe.sha256") shaUrl = url;
+            }
+        }
+        return new UpdateInfo(Normalize(latest), page, exeUrl, shaUrl, digest);
+    }
+
+    private static async Task<UpdateInfo?> CheckRedirectAsync()
+    {
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Reprole-update-check");
+        using var res = await http.GetAsync($"{RepoUrl}/releases/latest");
+        var location = res.Headers.Location?.ToString() ?? "";
+        var i = location.LastIndexOf("/tag/", StringComparison.Ordinal);
+        if (i < 0) throw new HttpRequestException($"github.com answered {(int)res.StatusCode}");
+
+        var tag = Uri.UnescapeDataString(location[(i + 5)..]);
+        if (!Version.TryParse(tag.TrimStart('v', 'V'), out var latest)) throw new FormatException($"unexpected release name \"{tag}\"");
+        if (!IsNewer(latest)) return null;
+
+        var download = $"{RepoUrl}/releases/download/{Uri.EscapeDataString(tag)}";
+        return new UpdateInfo(Normalize(latest), $"{RepoUrl}/releases/tag/{Uri.EscapeDataString(tag)}",
+            $"{download}/Reprole.exe", $"{download}/Reprole.exe.sha256", null);
     }
 }

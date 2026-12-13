@@ -37,12 +37,14 @@ public partial class MainWindow : Window
     private bool _warnedSingleInstance;
     private UpdateInfo? _update;
     private bool _installingUpdate;
-    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(30) };
+    private bool _updateErrorLogged;
     private bool _busy;
 
     public MainWindow()
     {
         InitializeComponent();
+        Title = $"Reprole {UpdateChecker.CurrentVersion.ToString(3)}";
         AccountList.ItemsSource = _accounts;
         _view = CollectionViewSource.GetDefaultView(_accounts);
         _view.Filter = MatchesSearch;
@@ -505,18 +507,30 @@ public partial class MainWindow : Window
     public async Task<string> CheckForUpdatesAsync(bool manual)
     {
         if (_installingUpdate) return "An update is already being installed.";
-        var update = await UpdateChecker.CheckAsync();
-        if (update == null)
+        var result = await UpdateChecker.CheckAsync();
+        if (result.Error != null)
+        {
+            // Shown once per session; it is tried again every 30 minutes.
+            if (!_updateErrorLogged || manual) ActivityLog.Add(ActivityType.Error, result.Error);
+            _updateErrorLogged = true;
+            return result.Error;
+        }
+        if (result.Update is not { } update)
             return $"You have the latest version (Reprole {UpdateChecker.CurrentVersion.ToString(3)}).";
 
         _update = update;
         UpdateText.Text = $"Reprole {update.Version} is available. You have {UpdateChecker.CurrentVersion.ToString(3)}.";
+        UpdateNowButton.Content = "Update now";
         UpdateNowButton.IsEnabled = true;
+        DismissUpdateButton.IsEnabled = true;
         UpdateBanner.Visibility = Visibility.Visible;
 
-        if (manual) return $"Reprole {update.Version} is available. Use \"Update now\" at the top of the main window.";
-        if (_settings.AutoInstallUpdates && Updater.ExePath != null) await InstallUpdateAsync(automatic: true);
-        return $"Reprole {update.Version} is available.";
+        if (_settings.AutoInstallUpdates && Updater.ExePath != null)
+        {
+            await InstallUpdateAsync(automatic: !manual);
+            return _installingUpdate ? $"Installing Reprole {update.Version}…" : UpdateText.Text;
+        }
+        return $"Reprole {update.Version} is available. Use \"Update now\" at the top of the main window.";
     }
 
     private async Task InstallUpdateAsync(bool automatic)
@@ -542,7 +556,21 @@ public partial class MainWindow : Window
             var progress = new Progress<double>(p =>
                 UpdateText.Text = $"Downloading Reprole {update.Version}… {p:P0}");
             UpdateText.Text = $"Downloading Reprole {update.Version}…";
-            var file = await Updater.DownloadAsync(update, progress);
+            string file;
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    file = await Updater.DownloadAsync(update, progress);
+                    break;
+                }
+                catch (Exception ex) when (attempt < 3 && ex is HttpRequestException or TaskCanceledException or IOException)
+                {
+                    // A dropped connection: try again shortly.
+                    UpdateText.Text = $"Download interrupted. Trying again ({attempt + 1}/3)…";
+                    await Task.Delay(TimeSpan.FromSeconds(5 * attempt));
+                }
+            }
 
             while (_busy && !_closing) await Task.Delay(1000);
             if (_closing) return;
