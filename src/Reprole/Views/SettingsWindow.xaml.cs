@@ -47,6 +47,8 @@ public partial class SettingsWindow : Window
         AntiAfkBox.IsChecked = settings.AntiAfkEnabled;
         AfkSlider.Value = Math.Clamp(settings.AntiAfkIntervalMinutes, 1, 19);
         OnAfkChanged(this, null!);
+        AltFpsBox.SelectedItem = AltFpsBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == settings.AltFpsCap.ToString()) ?? AltFpsBox.Items[1];
         AfkKeyBox.SelectedItem = AfkKeyBox.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(i => (string)i.Tag == settings.AntiAfkKey) ?? AfkKeyBox.Items[0];
         AfkMethodBox.SelectedItem = AfkMethodBox.Items.Cast<ComboBoxItem>()
@@ -143,6 +145,7 @@ public partial class SettingsWindow : Window
         _settings.AntiAfkEnabled = AntiAfkBox.IsChecked == true;
         _settings.AntiAfkIntervalMinutes = (int)AfkSlider.Value;
         _settings.AntiAfkKey = (AfkKeyBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Space";
+        _settings.AltFpsCap = int.TryParse((AltFpsBox.SelectedItem as ComboBoxItem)?.Tag as string, out var fps) ? fps : 30;
         _settings.AntiAfkMethod = (AfkMethodBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Quiet";
         _settings.NotifyCrashes = NotifyCrashBox.IsChecked == true;
         _settings.NotifyDisconnects = NotifyDisconnectBox.IsChecked == true;

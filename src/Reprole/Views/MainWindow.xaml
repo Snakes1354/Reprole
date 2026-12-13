@@ -116,14 +116,23 @@
                     <Button Grid.Column="2" Content="☆" Margin="6,0,0,0" Padding="10,5" FontSize="14"
                             Foreground="#EAB308" HorizontalContentAlignment="Center" Click="OnAddFavoriteClick"
                             ToolTip="Add this game to the favourites bar"/>
-                    <Button Grid.Column="3" Content="🔍  Find game" Margin="6,0,0,0" Padding="12,6" Click="OnFindGameClick"
-                            ToolTip="Search for a game by name"/>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal">
+                        <Button Content="🔍  Find game" Margin="6,0,0,0" Padding="12,6" Click="OnFindGameClick"
+                                ToolTip="Search for a game by name"/>
+                        <Button Content="☷  Servers" Margin="6,0,0,0" Padding="12,6" Click="OnServersClick"
+                                ToolTip="See this game's public servers (players, ping) and join a chosen one"/>
+                    </StackPanel>
                     <TextBlock Grid.Column="4" Text="Server ID" VerticalAlignment="Center" Margin="12,0,8,0"
                                Foreground="{DynamicResource Muted}"/>
                     <TextBox x:Name="JobIdBox" Grid.Column="5" Padding="6,5" VerticalContentAlignment="Center"
                              ToolTip="Optional: the JobId of a specific server to join"/>
-                    <Button x:Name="JoinButton" Grid.Column="6" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0"
-                            Padding="16,7" Content="▶  Join…" Click="OnJoinClick"/>
+                    <StackPanel Grid.Column="6" Orientation="Horizontal">
+                        <CheckBox x:Name="SameServerBox" Content="Same server" VerticalAlignment="Center" Margin="12,0,0,0"
+                                  Click="OnSameServerClick"
+                                  ToolTip="Put all the accounts that join together into the same server. Reprole picks a server with room for all of them."/>
+                        <Button x:Name="JoinButton" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0"
+                                Padding="16,7" Content="▶  Join…" Click="OnJoinClick"/>
+                    </StackPanel>
                 </Grid>
             </StackPanel>
         </Border>
@@ -136,6 +145,8 @@
                     <Button x:Name="LaunchButton" Style="{StaticResource PrimaryButton}"
                             Content="▶  Launch selected" Click="OnLaunchClick"
                             ToolTip="Open Roblox on the home screen for each selected account"/>
+                    <Button Content="👥  Friends / join a user" Click="OnFriendsClick"
+                            ToolTip="See which friends of your accounts are online, and join them or any user by name"/>
                     <TextBlock Text="ACCOUNTS" Style="{StaticResource SectionLabel}"/>
                     <Button Content="＋  Add via Roblox login" Click="OnAddLoginClick"/>
                     <Button Content="＋  Add via cookie" Click="OnAddCookieClick"/>
@@ -163,6 +174,11 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                 <TextBlock x:Name="CountText" DockPanel.Dock="Right" VerticalAlignment="Center"
                            Foreground="{DynamicResource Muted}" Margin="12,0,0,0"/>
+                <ComboBox x:Name="GroupFilter" DockPanel.Dock="Left" Width="160" Height="30" Margin="0,0,6,0"
+                          SelectionChanged="OnGroupFilterChanged"
+                          ToolTip="Show one account group and select all of it, ready to launch or join. Right-click accounts → Groups to make groups."/>
+                <Button x:Name="DeleteGroupButton" DockPanel.Dock="Left" Content="✕" Padding="8,4" Margin="0,0,8,0"
+                        Visibility="Collapsed" Click="OnDeleteGroupClick" ToolTip="Delete this group (the accounts are kept)"/>
                 <Grid>
                     <TextBox x:Name="SearchBox" Padding="6,5" VerticalContentAlignment="Center"
                              TextChanged="OnSearchChanged"/>
@@ -187,7 +203,7 @@
                            ToolTip="Totals across all your accounts. Online status refreshes every 30 seconds."/>
             </Border>
             <Grid>
-                <ListView x:Name="AccountList" SelectionMode="Extended"
+                <ListView x:Name="AccountList" SelectionMode="Extended" ContextMenuOpening="OnAccountMenuOpening"
                           MouseDoubleClick="OnListDoubleClick" SelectionChanged="OnSelectionChanged">
                     <ListView.ContextMenu>
                         <ContextMenu>
@@ -195,6 +211,9 @@
                             <MenuItem Header="Join the game below" Click="OnJoinClick"/>
                             <Separator/>
                             <MenuItem Header="Edit details…" Click="OnEditClick"/>
+                            <MenuItem x:Name="GroupsMenu" Header="Groups"/>
+                            <MenuItem x:Name="LowGfxMenuItem" Header="Low graphics (alt)" IsCheckable="True" Click="OnLowGraphicsClick"
+                                      ToolTip="Launch with Roblox's lowest graphics settings to cut lag. Your other accounts keep your normal settings."/>
                             <MenuItem Header="Log in again…" Click="OnReloginClick"/>
                             <MenuItem Header="Copy username" Click="OnCopyUsernameClick"/>
                             <MenuItem Header="Open profile" Click="OnOpenProfileClick"/>
@@ -243,10 +262,18 @@
                                                             Visibility="{Binding IsBanned, Converter={StaticResource BoolToVisibility}}">
                                                         <TextBlock Text="BANNED" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
+                                                    <Border Background="#6B7280" CornerRadius="3" Padding="5,0" Margin="6,0,0,0"
+                                                            VerticalAlignment="Center" ToolTip="Launches with low graphics"
+                                                            Visibility="{Binding LowGraphics, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="LOW" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                    </Border>
                                                 </StackPanel>
                                                 <TextBlock Text="{Binding Note}" FontSize="11" Foreground="{DynamicResource Muted}"
                                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding Note}"
                                                            Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibility}}"/>
+                                                <TextBlock Text="{Binding GroupsText, StringFormat='▣ {0}'}" FontSize="11" Foreground="{DynamicResource Muted}"
+                                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding GroupsText}"
+                                                           Visibility="{Binding HasGroups, Converter={StaticResource BoolToVisibility}}"/>
                                             </StackPanel>
                                         </StackPanel>
                                     </DataTemplate>

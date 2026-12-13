@@ -6,6 +6,10 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Account manager:** save your accounts and launch any of them in one click, without logging in again.
 - **Add via Roblox login:** log in through the normal Roblox login page inside Reprole. You don't need to copy cookies.
 - **Easy joining:** search for games by name, keep favourites as one-click buttons, or just copy a game link. Reprole fills it in.
+- **Server browser and same server:** pick a server by player count and ping, or put all your accounts in one server.
+- **Join a user and friends online:** see which friends of your accounts are playing, and join them or anyone by username.
+- **Account groups:** save sets of accounts (like "Farm alts") and launch a whole group in one go.
+- **Low graphics for alts:** chosen accounts launch with Roblox's lowest graphics, so they lag your PC less.
 - **Avatars and Robux:** see each account's avatar and Robux balance. Logins are checked when Reprole starts.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
@@ -54,6 +58,35 @@ There are several quick ways:
 
 Reprole sends the accounts selected in the list. If none are selected, it asks which accounts to send and remembers your choice for next time.
 
+### Servers and "Same server"
+
+- **☷ Servers** (next to Find game) lists the public servers of the game in the Game box, with players, free slots, ping and FPS.
+  Pick one and click **Join this server**, or **Use server ID** to put it in the Server ID box.
+- Tick **Same server** (next to Join) to put every account that joins together into one server.
+  Reprole picks a server with room for all of them, preferring low ping.
+  If no server has enough room, it launches the first account, then sends the rest into the server it lands in.
+
+### Joining a friend or any user
+
+Click **👥 Friends / join a user**:
+
+- **Friends online** lists the friends of your accounts who are online, which game they're in, and which of your accounts they're friends with. Click **Join** to go into their game. The list updates every minute.
+- **Join a user:** type any username (or paste a profile link) and press **Join**.
+
+You can also type `@username`, or paste a profile link like `roblox.com/users/123/profile`, into the Game box.
+Joining someone only works if their Roblox privacy settings let your accounts join them. For most people that means your accounts need to be their friends.
+
+### Account groups
+
+Select accounts, right-click, and choose **Groups → New group with selected…**. Use the same menu to add accounts to, or remove them from, existing groups.
+Pick a group in the drop-down next to the search box. That shows only that group and selects all of it, so **Launch selected** or **Join** sends the whole group. The **✕** beside it deletes the group (the accounts are kept).
+
+### Low graphics for alts
+
+Right-click accounts and tick **Low graphics (alt)**. They get a **LOW** badge and launch with Roblox's lowest graphics quality, plus a frame rate cap (30 FPS by default; change it in **Settings → Low graphics for alts**).
+
+Roblox keeps one graphics settings file for all clients, so Reprole sets low graphics just before an alt starts. Then it puts your own settings back, so your main account looks normal. When you launch a mix, your normal accounts open first and the alts after them. If you change graphics inside an alt's Roblox window, that alt keeps the change until it closes.
+
 ### What the Game box accepts
 
 | You type or paste | It joins |
@@ -61,6 +94,7 @@ Reprole sends the accounts selected in the list. If none are selected, it asks w
 | A game name, like `adopt me` | Opens search results for that name |
 | `606849621` or `https://www.roblox.com/games/606849621/...` | Any server of that game |
 | A game link, plus a **Server ID** (JobId) in the box beside it | That exact server |
+| `@username` or `https://www.roblox.com/users/123/profile` | The game that user is in |
 | `https://www.roblox.com/games/...?privateServerLinkCode=...` | That private server |
 | `https://www.roblox.com/share?code=...&type=Server` | The private server the share link points to |
 
