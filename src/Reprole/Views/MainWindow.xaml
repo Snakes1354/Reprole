@@ -155,6 +155,9 @@
                     <Button x:Name="LaunchButton" Style="{StaticResource PrimaryButton}"
                             Content="▶  Launch selected" Click="OnLaunchClick"
                             ToolTip="Open Roblox on the home screen for each selected account"/>
+                    <Button x:Name="StopLaunchButton" Content="■  Stop launching" Click="OnStopLaunchClick"
+                            Visibility="Collapsed" Foreground="#E5484D" FontWeight="SemiBold"
+                            ToolTip="Don't open the accounts still waiting (the one opening now carries on)"/>
                     <Button Content="👥  Friends / join a user" Click="OnFriendsClick"
                             ToolTip="See which friends of your accounts are online, and join them or any user by name"/>
                     <TextBlock Text="ACCOUNTS" Style="{StaticResource SectionLabel}"/>
@@ -163,7 +166,7 @@
                     <Button Content="＋  Import cookies from file" Click="OnBulkImportClick"
                             ToolTip="Add many accounts from a text file with one cookie per line"/>
                     <Button x:Name="EditButton" Content="✎  Edit details" Click="OnEditClick"
-                            ToolTip="Nickname, note and colour tag"/>
+                            ToolTip="Nickname, note, colour tag and launch order. Select several accounts to edit them together"/>
                     <Button x:Name="VerifyButton" Content="↻  Check login" Click="OnVerifyClick"/>
                     <Button x:Name="RemoveButton" Content="✕  Remove" Click="OnRemoveClick"/>
                     <Button Content="🔑  Re-login expired…" Click="OnReloginExpiredClick"
@@ -325,6 +328,11 @@
                                                             VerticalAlignment="Center" ToolTip="Main account: followers join its server"
                                                             Visibility="{Binding IsMain, Converter={StaticResource BoolToVisibility}}">
                                                         <TextBlock Text="MAIN" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                    </Border>
+                                                    <Border Background="#475569" CornerRadius="3" Padding="5,0" Margin="6,0,0,0"
+                                                            VerticalAlignment="Center" ToolTip="Launch order: opens in this position when you launch several accounts"
+                                                            Visibility="{Binding HasLaunchOrder, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="{Binding LaunchOrderText}" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
                                                     <TextBlock Text="⇢" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="#2563EB"
                                                                FontWeight="Bold" ToolTip="Follows your main account into its server"

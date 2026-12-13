@@ -81,6 +81,21 @@ public sealed class Account : INotifyPropertyChanged
     private bool _followMain;
     private bool _isMain;
 
+    private int _launchOrder;
+
+    /// <summary>
+    /// Position in multi-account launches (1 opens first). 0 = no number: these open after the
+    /// numbered ones, in list order.
+    /// </summary>
+    public int LaunchOrder
+    {
+        get => _launchOrder;
+        set { _launchOrder = Math.Max(0, value); OnChanged(); OnChanged(nameof(HasLaunchOrder)); OnChanged(nameof(LaunchOrderText)); }
+    }
+
+    [JsonIgnore] public bool HasLaunchOrder => _launchOrder > 0;
+    [JsonIgnore] public string LaunchOrderText => $"#{_launchOrder}";
+
     /// <summary>Keep this account's Roblox window above other windows.</summary>
     public bool PinOnTop
     {

@@ -241,6 +241,8 @@ public partial class MainWindow : Window
             {
                 try { CheckFrozenClients(); }
                 catch (Exception) { /* keep monitoring */ }
+                try { CheckStuckClients(); }
+                catch (Exception) { /* keep monitoring */ }
             }
 
             if (_antiAfk != null && !_antiAfk.IsBusy)
@@ -477,6 +479,46 @@ public partial class MainWindow : Window
             client.FrozenChecks = 0;
             _ = RestartFrozenAsync(client);
         }
+    }
+
+    /// <summary>When Reprole started; clients opened before that are never treated as stuck.</summary>
+    private static readonly DateTime ReproleStarted = Process.GetCurrentProcess().StartTime;
+
+    /// <summary>
+    /// Retries clients sent into a game that still haven't got into it after the chosen time
+    /// (stuck on the loading screen). Uses the client's log, or the account's online status.
+    /// </summary>
+    private void CheckStuckClients()
+    {
+        if (!_settings.RestartStuckClients || _closing) return;
+        foreach (var client in _tracker.Clients.ToList())
+        {
+            if (client.Joined || client.CloseRequested || client.Target == null) continue;
+            if (client.StartTime < ReproleStarted) { client.Joined = true; continue; } // can't tell how it got here
+
+            var log = _logs.HasJoinedOrLeft(client.Pid);
+            if (log == true || client.Account.PresenceType == 2) { client.Joined = true; continue; }
+            if (DateTime.Now - client.StartTime < TimeSpan.FromMinutes(Math.Max(1, _settings.StuckMinutes))) continue;
+
+            // Only act when there's a way to tell: its log, or online status for the account.
+            var canTell = log != null || (_settings.ShowOnlineStatus && client.Account.PresenceType >= 0);
+            if (!canTell) continue;
+
+            client.Joined = true; // once per client
+            _ = RestartStuckAsync(client);
+        }
+    }
+
+    private async Task RestartStuckAsync(TrackedClient client)
+    {
+        var account = client.Account;
+        var target = client.Target!;
+        account.Status = "Stuck joining";
+        ActivityLog.Add(ActivityType.Disconnect,
+            $"Didn't get into {target.Describe()} within {_settings.StuckMinutes} minute(s), so Reprole closed it.", account);
+        ClientTracker.Close(client);
+        if (!_accounts.Contains(account)) return;
+        await RelaunchAsync(account, target, "got stuck joining");
     }
 
     private async Task RestartFrozenAsync(TrackedClient client)
@@ -1482,7 +1524,7 @@ public partial class MainWindow : Window
     {
         if (_busy) return;
         if (await ConfirmLaunchAsync(accounts) is not { } ok) return;
-        accounts = ok;
+        accounts = InLaunchOrder(ok);
 
         SetBusy(true);
         try
@@ -1507,7 +1549,8 @@ public partial class MainWindow : Window
 
             string? jobId = null;
             long placeId = target.PlaceId;
-            for (var i = 0; i < 30 && jobId == null && !_closing; i++)
+            ShowStopButton(true);
+            for (var i = 0; i < 30 && jobId == null && !_closing && !_stopLaunch; i++)
             {
                 SetStatus($"Same server: waiting for {first.Label} to get into a server…");
                 await Task.Delay(TimeSpan.FromSeconds(4));
@@ -1520,6 +1563,13 @@ public partial class MainWindow : Window
             }
 
             var rest = accounts.Skip(1).ToList();
+            if (_stopLaunch)
+            {
+                ShowStopButton(false);
+                foreach (var a in rest) a.Status = "Not launched";
+                SetStatus($"Stopped: launched 1 of {accounts.Count}.");
+                return;
+            }
             var restTarget = target.Clone();
             if (jobId != null)
             {
@@ -1542,13 +1592,57 @@ public partial class MainWindow : Window
     /// <summary>Launches the accounts one after another. Returns how many failed.</summary>
     private async Task<int> LaunchCoreAsync(List<Account> accounts, JoinTarget? target)
     {
+        ShowStopButton(accounts.Count > 1);
+        try { return await LaunchAccountsAsync(accounts, target); }
+        finally { ShowStopButton(false); }
+    }
+
+    /// <summary>Set by the Stop button: no more accounts are launched (cleared when the next launch starts).</summary>
+    private bool _stopLaunch;
+
+    private void ShowStopButton(bool show)
+    {
+        StopLaunchButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        StopLaunchButton.IsEnabled = true;
+    }
+
+    private void OnStopLaunchClick(object sender, RoutedEventArgs e)
+    {
+        _stopLaunch = true;
+        StopLaunchButton.IsEnabled = false;
+        SetStatus("Stopping after the account that's opening now…");
+    }
+
+    /// <summary>Waits, but returns early if the Stop button is clicked.</summary>
+    private async Task DelayUnlessStopped(TimeSpan time)
+    {
+        var until = DateTime.Now + time;
+        while (!_stopLaunch && !_closing && DateTime.Now < until)
+            await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(250, Math.Max(1, (until - DateTime.Now).TotalMilliseconds))));
+    }
+
+    /// <summary>
+    /// Puts accounts with a launch order number first (1, 2, 3…), then the rest in the order given.
+    /// Unchanged if none has a number.
+    /// </summary>
+    private static List<Account> InLaunchOrder(List<Account> accounts) =>
+        accounts.Any(a => a.HasLaunchOrder)
+            ? accounts.Select((a, i) => (a, i))
+                .OrderBy(x => x.a.HasLaunchOrder ? x.a.LaunchOrder : int.MaxValue).ThenBy(x => x.i)
+                .Select(x => x.a).ToList()
+            : accounts;
+
+    private async Task<int> LaunchAccountsAsync(List<Account> accounts, JoinTarget? target)
+    {
         // Per-account graphics (low graphics, frame rate caps): launch accounts with the same
         // settings together, normal ones first, so the shared Roblox settings file changes as
         // few times as possible.
         var profiles = accounts.ToDictionary(a => a, a => GraphicsProfile.For(a, _settings));
         UpdateReproleCaps();
         var useGraphics = profiles.Values.Any(p => !p.IsNormal) || _settings.LastWrittenGraphics != null;
-        if (profiles.Values.Distinct().Count() > 1)
+        var numbered = accounts.Any(a => a.HasLaunchOrder);
+        accounts = InLaunchOrder(accounts); // your launch order wins over grouping by graphics
+        if (!numbered && profiles.Values.Distinct().Count() > 1)
             accounts = accounts.OrderBy(a => profiles[a].IsNormal ? 0 : 1)
                 .ThenBy(a => profiles[a].Low).ThenBy(a => profiles[a].FpsCap).ToList();
         GraphicsProfile? previous = null;
@@ -1558,6 +1652,13 @@ public partial class MainWindow : Window
         for (var i = 0; i < accounts.Count; i++)
         {
             var account = accounts[i];
+            if (_stopLaunch || _closing)
+            {
+                foreach (var a in accounts.Skip(i)) a.Status = "Not launched";
+                SetStatus($"Stopped: launched {i - failed} of {accounts.Count}; {accounts.Count - i} not launched.");
+                ActivityLog.Add(ActivityType.Info, $"Launching stopped: {accounts.Count - i} account(s) not launched.");
+                break;
+            }
             account.Status = target == null ? "Launching…" : "Joining…";
             SetStatus($"Launching {account.Label} ({i + 1}/{accounts.Count})…");
             try
@@ -1569,7 +1670,8 @@ public partial class MainWindow : Window
                     if (previous != null && previous != profile)
                     {
                         var wait = 8 - Math.Max(1, _settings.LaunchDelaySeconds);
-                        if (wait > 0) await Task.Delay(TimeSpan.FromSeconds(wait));
+                        if (wait > 0) await DelayUnlessStopped(TimeSpan.FromSeconds(wait));
+                        if (_stopLaunch) { i--; continue; } // reported at the top of the loop
                     }
                     var error = RobloxGraphics.Prepare(profile, _settings);
                     if (error != null && !profile.IsNormal) ActivityLog.Add(ActivityType.Error, error, account);
@@ -1633,7 +1735,7 @@ public partial class MainWindow : Window
         {
             // Wait (up to 20 s) for the new client's process.
             int? newPid = null;
-            for (var i = 0; i < 40 && newPid == null && !_closing; i++)
+            for (var i = 0; i < 40 && newPid == null && !_closing && !_stopLaunch; i++)
             {
                 newPid = RunningClientIds().Except(_pidsBeforeLaunch).Cast<int?>().FirstOrDefault();
                 if (newPid == null) await Task.Delay(500);
@@ -1655,7 +1757,7 @@ public partial class MainWindow : Window
         }
 
         var left = minimum - DateTime.Now;
-        if (left > TimeSpan.Zero) await Task.Delay(left);
+        if (left > TimeSpan.Zero) await DelayUnlessStopped(left);
     }
 
     /// <summary>Removes Roblox's one-window lock from every running client. Returns how many were removed.</summary>
@@ -1733,6 +1835,7 @@ public partial class MainWindow : Window
 
     private void ReportLaunch(int count, int failed)
     {
+        if (_stopLaunch) return; // the "Stopped" message stays
         if (failed == 0) SetStatus($"Launched {count} account(s).");
         else if (count > 1) SetStatus($"Launched {count - failed} of {count}; {failed} failed (see Status).");
     }
@@ -2340,10 +2443,12 @@ public partial class MainWindow : Window
 
     private void OnEditClick(object sender, RoutedEventArgs e)
     {
-        if (AccountList.SelectedItems.Count != 1 || AccountList.SelectedItem is not Account account) return;
-        if (new AccountEditWindow(account) { Owner = this }.ShowDialog() != true) return;
+        var selected = SelectedAccounts();
+        if (selected.Count == 0) return;
+        if (new AccountEditWindow(selected) { Owner = this }.ShowDialog() != true) return;
         Save();
         _view.Refresh();
+        if (selected.Count > 1) SetStatus($"Updated {selected.Count} accounts.");
     }
 
     private async void OnVerifyClick(object sender, RoutedEventArgs e)
@@ -3011,6 +3116,8 @@ public partial class MainWindow : Window
     private void SetBusy(bool busy)
     {
         _busy = busy;
+        if (busy) _stopLaunch = false;
+        else ShowStopButton(false);
         Cursor = busy ? Cursors.AppStarting : null;
         UpdateUi();
     }
@@ -3025,7 +3132,8 @@ public partial class MainWindow : Window
         JoinButton.Content = count > 1 ? $"▶  Join with {count} accounts"
                            : count == 1 ? "▶  Join with selected"
                            : "▶  Join…";
-        EditButton.IsEnabled = !_busy && count == 1;
+        EditButton.IsEnabled = !_busy && count > 0;
+        EditButton.Content = count > 1 ? $"✎  Edit {count} accounts" : "✎  Edit details";
         VerifyButton.IsEnabled = !_busy && count > 0;
         RemoveButton.IsEnabled = !_busy && count > 0;
 

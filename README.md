@@ -13,6 +13,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Server hop, rejoin and follow main:** move accounts to a different server, rejoin the exact same one, or have alts follow your main wherever it goes.
 - **Per-account frame rate and pin on top:** give your main 144 or 240 FPS while alts stay low, and keep a window above the rest.
 - **Avatars and Robux:** see each account's avatar (hover for a bigger picture) and Robux balance. Logins are checked when Reprole starts.
+- **Launch order and stop:** number accounts so a multi-launch always opens them in that order, and stop a long launch part-way.
 - **Undo remove:** removed accounts can be put back from **♻ Recently removed** for 30 days.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
@@ -43,7 +44,8 @@ Keep Reprole.exe in a folder you own, like Desktop, Documents or Downloads, so i
 2. Click **Add via Roblox login** and log in. The window closes by itself and the account appears in the list.
    Repeat this for each account. Each login uses its own private browser session, so adding one account doesn't log out another.
 3. Select one or more accounts (Ctrl/Shift-click) and click **Launch**, or double-click an account.
-   When you launch several accounts, Reprole waits a few seconds between each client.
+   When you launch several accounts, Reprole waits a few seconds between each client. Click **■ Stop launching** to cancel the ones still waiting.
+   To always open them in the same order (for example, main first), give them a **launch order** number in **Edit details**.
 4. To go straight into a game, see **Joining a game** below.
 5. Keep Reprole open while you play. Multi-instance only works while Reprole is running.
 
@@ -131,7 +133,7 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 | **🧹 Clean up…** | Finds accounts whose login has expired or that are banned and removes the ones you tick |
 | Add via cookie | Adds an account from a pasted `.ROBLOSECURITY` cookie. |
 | Import cookies from file | Adds many accounts at once from a text file with one cookie per line (`user:pass:cookie` lines work too). |
-| Edit details | Sets an account's nickname, note and colour tag. Notes are shown under the name and are searchable. |
+| Edit details | Sets an account's nickname, note, colour tag and launch order. Notes are shown under the name and are searchable. Select several accounts to give them the same note or colour, or to number them 1, 2, 3… in list order. |
 | Check login | Checks that the saved logins still work. |
 | Remove | Removes an account from Reprole (the Roblox account itself is not deleted). It stays in **♻ Recently removed** for 30 days. |
 | Close all Roblox | Closes every running Roblox client. |
@@ -151,6 +153,8 @@ Double-clicking an account whose login has expired offers to log in again. The u
   It doesn't relaunch clients you close yourself.
 - **Auto-rejoin:** if a client gets disconnected or kicked (error 277, 279, etc.), Reprole closes it and joins the same game again.
   Disconnects are detected by reading Roblox's log files in `%LOCALAPPDATA%\Roblox\logs`. Leaving a game yourself or teleporting doesn't count.
+- **Stuck joining:** if a client sent into a game still hasn't joined a server after 3 minutes (stuck on Roblox's starting or "joining" screen), Reprole closes it and tries again.
+  Choose the time (2 to 10 minutes) or turn it off in **Settings → Roblox windows**. It's worked out from Roblox's log files or the account's online status.
 - **Frozen clients:** if a Roblox window shows "Not responding" for 1 minute, Reprole closes it and joins the same game again.
   Choose the time (30 seconds to 5 minutes) or turn it off in **Settings → Roblox windows**. Short freezes while a big game loads don't count.
 - Each account is relaunched at most 3 times every 10 minutes, so a broken game can't loop forever.

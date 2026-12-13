@@ -42,6 +42,9 @@ public partial class SettingsWindow : Window
         AutoUpdateBox.IsChecked = settings.AutoInstallUpdates;
         UpdateResultText.Text = $"You have Reprole {UpdateChecker.CurrentVersion.ToString(3)}.";
         RejoinBox.IsChecked = settings.AutoRejoinOnDisconnect;
+        StuckBox.IsChecked = settings.RestartStuckClients;
+        StuckTimeBox.SelectedItem = StuckTimeBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == settings.StuckMinutes.ToString()) ?? StuckTimeBox.Items[1];
         FrozenBox.IsChecked = settings.RestartFrozenClients;
         FrozenTimeBox.SelectedItem = FrozenTimeBox.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(i => (string)i.Tag == settings.FrozenSeconds.ToString()) ?? FrozenTimeBox.Items[1];
@@ -148,6 +151,8 @@ public partial class SettingsWindow : Window
         _settings.CheckForUpdates = UpdatesBox.IsChecked == true;
         _settings.AutoInstallUpdates = AutoUpdateBox.IsChecked == true;
         _settings.AutoRejoinOnDisconnect = RejoinBox.IsChecked == true;
+        _settings.RestartStuckClients = StuckBox.IsChecked == true;
+        _settings.StuckMinutes = int.TryParse((StuckTimeBox.SelectedItem as ComboBoxItem)?.Tag as string, out var stuck) ? stuck : 3;
         _settings.RestartFrozenClients = FrozenBox.IsChecked == true;
         _settings.FrozenSeconds = int.TryParse((FrozenTimeBox.SelectedItem as ComboBoxItem)?.Tag as string, out var frozen) ? frozen : 60;
         _settings.FillGameFromClipboard = ClipboardBox.IsChecked == true;
