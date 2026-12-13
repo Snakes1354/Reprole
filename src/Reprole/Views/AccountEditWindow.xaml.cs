@@ -5,7 +5,7 @@ using Reprole.Models;
 
 namespace Reprole.Views;
 
-/// <summary>Edits an account's nickname, note and colour tag.</summary>
+/// <summary>Edits an account's nickname, note, daily playtime limit and colour tag.</summary>
 public partial class AccountEditWindow : Window
 {
     public static readonly (string Name, string Hex)[] Colors =
@@ -25,6 +25,7 @@ public partial class AccountEditWindow : Window
         Header.Text = $"{account.DisplayName} (@{account.Username})";
         AliasBox.Text = account.Alias;
         NoteBox.Text = account.Note;
+        LimitBox.Text = account.DailyLimitMinutes.ToString();
 
         foreach (var (name, hex) in Colors)
         {
@@ -47,9 +48,21 @@ public partial class AccountEditWindow : Window
 
     private void OnSaveClick(object sender, RoutedEventArgs e)
     {
+        var limitText = LimitBox.Text.Trim();
+        if (limitText.Length == 0) limitText = "0";
+        if (!int.TryParse(limitText, out var limit) || limit < 0 || limit > 24 * 60)
+        {
+            MessageBox.Show(this, "Enter the daily limit in minutes, from 0 (no limit) to 1440.", "Edit account",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            LimitBox.Focus();
+            LimitBox.SelectAll();
+            return;
+        }
+
         _account.Alias = AliasBox.Text.Trim();
         _account.Note = NoteBox.Text.Trim();
         _account.Color = _color;
+        _account.DailyLimitMinutes = limit;
         DialogResult = true;
     }
 }

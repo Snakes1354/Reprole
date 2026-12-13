@@ -12,6 +12,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Window tools:** each Roblox window is named after its account, windows can be tiled in a grid, and clients you aren't using are muted.
 - **Auto-relaunch and auto-rejoin:** if a client crashes or gets disconnected, Reprole reopens it in the same game.
 - **Playtime:** see how long each account has been playing this session, today, and overall.
+- **Daily playtime limits:** give an account a daily time limit and Reprole closes its client when the time is up.
 - **Notes and colour tags:** label accounts so you can tell them apart at a glance.
 - **Dark mode**, an **activity log**, and **Discord notifications** for crashes, disconnects and expired logins.
 - **Online status:** see whether each account is offline, online, or in a game, and which one.
@@ -51,7 +52,7 @@ When a new version comes out, Reprole shows a banner with a **Download** button.
 | --- | --- |
 | Add via cookie | Adds an account from a pasted `.ROBLOSECURITY` cookie. |
 | Import cookies from file | Adds many accounts at once from a text file with one cookie per line (`user:pass:cookie` lines work too). |
-| Edit details | Sets an account's nickname, note and colour tag. Notes are shown under the name and are searchable. |
+| Edit details | Sets an account's nickname, note, daily playtime limit and colour tag. Notes are shown under the name and are searchable. |
 | Check login | Checks that the saved logins still work. |
 | Remove | Removes an account from Reprole (the Roblox account itself is not deleted). |
 | Close all Roblox | Closes every running Roblox client. |
@@ -81,6 +82,11 @@ it recognises clients that are still open and keeps tracking them.
 
 The **Playtime** column shows the current session (▶) and today's total. Hover over it to see the overall total.
 Playtime counts time with a client open from Reprole.
+
+To cap how long an account plays each day, open **Edit details** and set a **Daily playtime limit** in minutes.
+The Playtime column then shows today's time against the limit (for example `today 45m / 1h 00m`).
+Five minutes before the limit, Reprole shows a warning in the status bar and the activity log. When the time runs out,
+it closes that account's client and won't launch or relaunch it again until the next day. Set the limit to 0 to remove it.
 
 ### Discord notifications
 

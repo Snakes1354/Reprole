@@ -38,6 +38,11 @@
         <TextBox x:Name="NoteBox" Padding="6,5" Margin="0,0,0,12" Height="70" TextWrapping="Wrap"
                  AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
 
+        <TextBlock Text="Daily playtime limit (minutes, 0 = no limit)" Margin="0,0,0,4"/>
+        <TextBox x:Name="LimitBox" Padding="6,5" Margin="0,0,0,4" Width="90" HorizontalAlignment="Left"/>
+        <TextBlock Text="When it's used up, Reprole closes this account's client and won't launch it again until tomorrow."
+                   TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,0,0,12"/>
+
         <TextBlock Text="Colour tag" Margin="0,0,0,6"/>
         <WrapPanel x:Name="Swatches" Margin="0,0,0,18"/>
 
