@@ -76,12 +76,57 @@ public partial class SettingsWindow : Window
         NotifyExpiredBox.IsChecked = settings.NotifyExpiredLogins;
 
         _originalTheme = settings.Theme;
+        _originalAccent = settings.AccentColor;
+        _accent = settings.AccentColor;
+        foreach (var (name, hex) in ThemeManager.Accents)
+        {
+            var swatch = new RadioButton
+            {
+                GroupName = "Accent",
+                ToolTip = name,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                Margin = new Thickness(0, 0, 6, 0),
+                IsChecked = name == settings.AccentColor,
+                Template = SwatchTemplate((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex))
+            };
+            var value = name;
+            swatch.Checked += (_, _) =>
+            {
+                _accent = value;
+                if (_loaded) ThemeManager.Apply(SelectedTheme, _accent);
+            };
+            AccentSwatches.Children.Add(swatch);
+        }
         ThemeBox.SelectedItem = ThemeBox.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(i => (string)i.Tag == settings.Theme) ?? ThemeBox.Items[0];
         _loaded = true;
     }
 
     private readonly string _originalTheme;
+    private readonly string _originalAccent;
+    private string _accent;
+
+    /// <summary>A round colour button with a ring when it's chosen.</summary>
+    private static ControlTemplate SwatchTemplate(System.Windows.Media.Color color)
+    {
+        var template = new ControlTemplate(typeof(RadioButton));
+        var grid = new FrameworkElementFactory(typeof(Grid));
+        grid.SetValue(WidthProperty, 26.0);
+        grid.SetValue(HeightProperty, 26.0);
+        var ring = new FrameworkElementFactory(typeof(System.Windows.Shapes.Ellipse), "Ring");
+        ring.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Text");
+        ring.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 0.0);
+        var dot = new FrameworkElementFactory(typeof(System.Windows.Shapes.Ellipse));
+        dot.SetValue(MarginProperty, new Thickness(4));
+        dot.SetValue(System.Windows.Shapes.Shape.FillProperty, new System.Windows.Media.SolidColorBrush(color));
+        grid.AppendChild(ring);
+        grid.AppendChild(dot);
+        template.VisualTree = grid;
+        var trigger = new Trigger { Property = System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, Value = true };
+        trigger.Setters.Add(new Setter(System.Windows.Shapes.Shape.StrokeThicknessProperty, 2.0, "Ring"));
+        template.Triggers.Add(trigger);
+        return template;
+    }
     private readonly bool _loaded;
 
     private string SelectedTheme => (ThemeBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "System";
@@ -89,12 +134,12 @@ public partial class SettingsWindow : Window
     /// <summary>Previews the theme right away; Cancel puts the old one back.</summary>
     private void OnThemeChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loaded) ThemeManager.Apply(SelectedTheme);
+        if (_loaded) ThemeManager.Apply(SelectedTheme, _accent);
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        if (DialogResult != true) ThemeManager.Apply(_originalTheme);
+        if (DialogResult != true) ThemeManager.Apply(_originalTheme, _originalAccent);
         base.OnClosed(e);
     }
 
@@ -175,6 +220,7 @@ public partial class SettingsWindow : Window
         _settings.NotifyDisconnects = NotifyDisconnectBox.IsChecked == true;
         _settings.NotifyExpiredLogins = NotifyExpiredBox.IsChecked == true;
         _settings.Theme = SelectedTheme;
+        _settings.AccentColor = _accent;
 
         _settings.DiscordWebhookUrl = webhook;
         Storage.SaveSettings(_settings);
@@ -277,6 +323,12 @@ public partial class SettingsWindow : Window
         if (picker.ShowDialog() != true || picker.Picked == null) return;
         RestoreBackup = picker.Picked;
         Close();
+    }
+
+    private void OnGuideClick(object sender, RoutedEventArgs e)
+    {
+        _settings.SeenGuide = true;
+        new GuideWindow { Owner = this }.ShowDialog();
     }
 
     private void OnWhatsNewClick(object sender, RoutedEventArgs e) =>

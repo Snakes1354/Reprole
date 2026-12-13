@@ -154,6 +154,8 @@ public partial class MainWindow : Window
             SetStatus($"Updated to Reprole {v}. Your Roblox clients kept running.");
         }
         if (!App.StartLocked) _ = Dispatcher.BeginInvoke(ShowWhatsNewIfUpdated, DispatcherPriority.ApplicationIdle);
+        if (!App.StartLocked && !_settings.SeenGuide && _accounts.Count == 0 && _accountsLoaded)
+            _ = Dispatcher.BeginInvoke(ShowGuide, DispatcherPriority.ApplicationIdle);
 
         UpdateMainBadges();
         _followTimer.Tick += async (_, _) => await FollowMainAsync();
@@ -570,6 +572,49 @@ public partial class MainWindow : Window
     }
 
     // ----- Restart all -----
+
+    // ----- Live previews and the guide -----
+
+    private PreviewsWindow? _previews;
+
+    private void OnPreviewsClick(object sender, RoutedEventArgs e)
+    {
+        if (_previews is { IsLoaded: true })
+        {
+            if (_previews.WindowState == WindowState.Minimized) _previews.WindowState = WindowState.Normal;
+            _previews.Activate();
+            return;
+        }
+        _previews = new PreviewsWindow(
+            () => _tracker.Clients.OrderBy(c => _accounts.IndexOf(c.Account))
+                .Select(c => (c.Pid, GameWindowOf(c), c.Account)).ToList(),
+            a => ShowClientWindow(a)) { Owner = this };
+        _previews.Closed += (_, _) => _previews = null;
+        _previews.Show();
+    }
+
+    /// <summary>A client's Roblox game window (not its splash screen), or zero if it hasn't opened yet.</summary>
+    private static IntPtr GameWindowOf(TrackedClient c)
+    {
+        if (c.Window != IntPtr.Zero && Native.IsWindow(c.Window) && Native.IsGameWindow(c.Window)) return c.Window;
+        var hwnd = Native.FindMainWindow(c.Pid);
+        if (hwnd == IntPtr.Zero || !Native.IsGameWindow(hwnd)) return IntPtr.Zero;
+        c.Window = hwnd;
+        return hwnd;
+    }
+
+    private void OnGuideClick(object sender, RoutedEventArgs e) => ShowGuide();
+
+    private void ShowGuide()
+    {
+        if (OwnedWindows.OfType<GuideWindow>().FirstOrDefault() is { } open) { open.Activate(); return; }
+        if (!_settings.SeenGuide)
+        {
+            _settings.SeenGuide = true;
+            Storage.SaveSettings(_settings);
+        }
+        new GuideWindow { Owner = this }.Show();
+    }
 
     private async void OnRestartAllClick(object sender, RoutedEventArgs e)
     {
@@ -2970,7 +3015,7 @@ public partial class MainWindow : Window
         {
             _perf?.Invalidate();
             _muteState = "";
-            ThemeManager.Apply(_settings.Theme);
+            ThemeManager.Apply(_settings.Theme, _settings.AccentColor);
             _totalsKey = ""; // redraw the totals in the new theme's colours
             _antiAfk?.Reschedule();
             await RefreshPresenceAsync();

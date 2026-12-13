@@ -30,7 +30,8 @@ public partial class App : Application
         Updater.CleanUpOldVersion();
 
         // Apply the saved theme before the first window opens, and theme every window's title bar.
-        ThemeManager.Apply(Storage.LoadSettings().Theme);
+        var startSettings = Storage.LoadSettings();
+        ThemeManager.Apply(startSettings.Theme, startSettings.AccentColor);
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
             new RoutedEventHandler((s, _) => ThemeManager.ApplyTitleBar((Window)s)));
 

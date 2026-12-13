@@ -69,6 +69,12 @@ public sealed class AppSettings
     /// </summary>
     public bool AutoMinimizeBackground { get; set; }
 
+    /// <summary>Reprole's highlight colour (a name from ThemeManager.Accents).</summary>
+    public string AccentColor { get; set; } = "Blue";
+
+    /// <summary>Whether the getting started guide has been shown (it opens by itself once).</summary>
+    public bool SeenGuide { get; set; }
+
     /// <summary>Tile the Roblox windows side by side after launching accounts.</summary>
     public bool AutoArrangeOnLaunch { get; set; } = true;
 

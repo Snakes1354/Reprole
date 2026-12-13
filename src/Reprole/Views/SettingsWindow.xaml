@@ -36,6 +36,10 @@
                         <ComboBoxItem Content="Dark" Tag="Dark"/>
                     </ComboBox>
                 </DockPanel>
+                <DockPanel Margin="0,-6,0,16">
+                    <TextBlock Text="Colour" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <WrapPanel x:Name="AccentSwatches" VerticalAlignment="Center"/>
+                </DockPanel>
 
                 <TextBlock Text="LAUNCHING" Style="{StaticResource Section}"/>
                 <DockPanel Margin="0,0,0,4">
@@ -183,7 +187,9 @@
                           ToolTip="Reprole downloads the new version, checks its SHA-256 fingerprint, and restarts. Your Roblox clients keep running."/>
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,16">
                     <Button x:Name="CheckUpdateButton" Content="Check for updates now" Margin="0,0,8,0" Click="OnCheckUpdateClick"/>
-                    <Button Content="What's new" Margin="0,0,10,0" Click="OnWhatsNewClick"/>
+                    <Button Content="What's new" Margin="0,0,8,0" Click="OnWhatsNewClick"/>
+                    <Button Content="Getting started" Margin="0,0,10,0" Click="OnGuideClick"
+                            ToolTip="A short guide to adding accounts, launching and arranging windows"/>
                     <TextBlock x:Name="UpdateResultText" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="190"/>
                 </StackPanel>
 

@@ -8,6 +8,12 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 17, 0), new[]
+        {
+            "🖼 Live previews: a window with a live picture of every Roblox window. Click one to switch to it.",
+            "Colours: pick Reprole's highlight colour in Settings → Appearance.",
+            "Getting started guide: a short walkthrough, shown on first start and in Settings → Updates → Getting started.",
+        }),
         new(new Version(1, 16, 0), new[]
         {
             "Auto-arrange: after launching, the Roblox windows are tiled side by side by themselves (Settings → Roblox windows).",

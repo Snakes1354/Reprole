@@ -25,6 +25,8 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Totals:** a bar with total Robux, how many accounts are online or in a game, and today's playtime.
 - **Playtime:** see how long each account has been playing this session, today, and overall.
 - **Notes and colour tags:** label accounts so you can tell them apart at a glance.
+- **Live previews:** watch every Roblox window at once in one small window, and click one to switch to it.
+- **Getting started guide** on first start (and in Settings), plus a choice of **highlight colours**.
 - **Dark mode**, an **activity log**, and **Discord notifications** for crashes, disconnects and expired logins.
 - **Online status:** see whether each account is offline, online, or in a game, and which one.
 - **Backups:** export your accounts to a password-protected file to move them to another PC.
@@ -140,7 +142,7 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 | Remove | Removes an account from Reprole (the Roblox account itself is not deleted). It stays in **♻ Recently removed** for 30 days. |
 | Close all Roblox | Closes every running Roblox client. |
 | Activity log | Shows what happened and when: launches, crashes, disconnects, relaunches, expired logins and errors. Also saved to `%APPDATA%\Reprole\activity.log`. |
-| Settings | Choose light or dark theme, set the wait between launches, turn the startup login check on or off, and export or import backups. |
+| Settings | Choose light or dark theme and a highlight colour, open the getting started guide, set the wait between launches, turn the startup login check on or off, and export or import backups. |
 
 Right-click an account for more: **Log in again** (when its login has expired), copy username, open profile, move up or down.
 Double-clicking an account whose login has expired offers to log in again. The username is filled in for you.
@@ -152,6 +154,7 @@ Double-clicking an account whose login has expired offers to log in again. The u
 - **Name tags:** a small label with the account's name sits in the top-left corner of each Roblox window, so you can tell them apart even in full screen. It ignores the mouse, so clicks go straight to the game.
 - **Auto-arrange:** after you launch accounts, Reprole waits for their windows to open and tiles all Roblox windows side by side (when 2 or more are open), as if you'd clicked **Arrange in grid**.
 - **Show window:** right-click an account and choose **Show window**, or double-click an account that's already running, to bring its Roblox window to the front (restoring it if it's minimized).
+- **🖼 Live previews** opens a window with a small live picture of every Roblox window opened from Reprole. Click one to switch to that client. Minimized windows show as "Minimized" until you click them.
 - **⟳ Restart all clients** closes every Roblox client opened from Reprole and opens each one again in the game it was in (the same game, not necessarily the same server). Handy when clients get laggy after hours of play.
 - **Arrange in grid** tiles all Roblox windows to fill your screen. **Arrange small** makes each one 640×400 and tiles them from the top-left.
 - **Mute background clients:** while two or more clients are running, only the one you last clicked plays sound.

@@ -190,6 +190,8 @@
                     <TextBlock Text="WINDOWS" Style="{StaticResource SectionLabel}"/>
                     <Button Content="▦  Arrange in grid" Click="OnArrangeGridClick"
                             ToolTip="Tile every Roblox window to fill your screen"/>
+                    <Button Content="🖼  Live previews" Click="OnPreviewsClick"
+                            ToolTip="See a small live picture of every Roblox window; click one to switch to it"/>
                     <Button Content="⟳  Restart all clients" Click="OnRestartAllClick"
                             ToolTip="Close every Roblox client and rejoin each one into the game it was in (clears lag after long sessions)"/>
                     <Button Content="▫  Arrange small" Click="OnArrangeSmallClick"
@@ -423,9 +425,12 @@
                         </GridView>
                     </ListView.View>
                 </ListView>
-                <TextBlock x:Name="EmptyHint" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           TextAlignment="Center" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"
-                           Text="No accounts yet.&#x0a;Click “Add via Roblox login” to add one."/>
+                <StackPanel x:Name="EmptyHint" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock TextAlignment="Center" Foreground="{DynamicResource Muted}"
+                               Text="No accounts yet.&#x0a;Click “Add via Roblox login” to add one."/>
+                    <Button Content="New here? Show me how" HorizontalAlignment="Center" Margin="0,12,0,0" Padding="12,6"
+                            Click="OnGuideClick"/>
+                </StackPanel>
             </Grid>
         </DockPanel>
     </DockPanel>
