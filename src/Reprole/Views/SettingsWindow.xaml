@@ -73,6 +73,18 @@
                                Text="Strongest option. A hard cap as a share of your whole CPU. Try 10–20 % on slower PCs. Too low and background clients can freeze."/>
                 </StackPanel>
 
+                <TextBlock Text="LOW GRAPHICS FOR ALTS" Style="{StaticResource Section}"/>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
+                           Text="Right-click accounts → Low graphics (alt). They launch with Roblox's lowest graphics quality; your other accounts keep your own settings."/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                    <TextBlock Text="Frame rate cap for alts" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox x:Name="AltFpsBox" Width="150" Height="30">
+                        <ComboBoxItem Content="Don't change" Tag="0"/>
+                        <ComboBoxItem Content="30 FPS" Tag="30"/>
+                        <ComboBoxItem Content="60 FPS" Tag="60"/>
+                    </ComboBox>
+                </StackPanel>
+
                 <TextBlock Text="ROBLOX WINDOWS" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="NameWindowsBox" Content="Name each Roblox window after its account" Margin="0,0,0,6"/>
                 <CheckBox x:Name="MuteBox" Content="Mute the clients I'm not using" Margin="0,0,0,6"/>
@@ -128,7 +140,16 @@
 
                 <TextBlock Text="OTHER" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="PresenceBox" Content="Show each account's online status" Margin="0,0,0,6"/>
-                <CheckBox x:Name="UpdatesBox" Content="Tell me when a new version of Reprole is out" Margin="0,0,0,16"/>
+
+                <TextBlock Text="UPDATES" Style="{StaticResource Section}"/>
+                <CheckBox x:Name="UpdatesBox" Content="Check for new versions of Reprole (on start and every 6 hours)" Margin="0,0,0,6"/>
+                <CheckBox x:Name="AutoUpdateBox" Content="Install updates automatically" Margin="0,0,0,6"
+                          IsEnabled="{Binding IsChecked, ElementName=UpdatesBox}"
+                          ToolTip="Reprole downloads the new version, checks its SHA-256 fingerprint, and restarts. Your Roblox clients keep running."/>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,16">
+                    <Button x:Name="CheckUpdateButton" Content="Check for updates now" Margin="0,0,10,0" Click="OnCheckUpdateClick"/>
+                    <TextBlock x:Name="UpdateResultText" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300"/>
+                </StackPanel>
 
                 <TextBlock Text="BACKUP" Style="{StaticResource Section}"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"

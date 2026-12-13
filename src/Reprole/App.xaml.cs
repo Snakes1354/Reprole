@@ -6,9 +6,24 @@ namespace Reprole;
 
 public partial class App : Application
 {
+    /// <summary>True when this run was started by an automatic update.</summary>
+    public static bool JustUpdated { get; private set; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         DispatcherUnhandledException += OnUnhandledException;
+
+        // After an automatic update: wait for the previous version to close (it releases the
+        // multi-instance lock and saves the running clients), then remove it.
+        if (e.Args.Contains(Updater.UpdatedFromArg))
+        {
+            // Take the multi-instance lock first, while the old version still holds it, so there's
+            // no moment where a Roblox client could grab it and close the others.
+            if (Storage.LoadSettings().MultiInstanceEnabled) MultiInstance.Enable();
+            Updater.WaitForPreviousVersion(e.Args);
+            JustUpdated = true;
+        }
+        Updater.CleanUpOldVersion();
 
         // Apply the saved theme before the first window opens, and theme every window's title bar.
         ThemeManager.Apply(Storage.LoadSettings().Theme);

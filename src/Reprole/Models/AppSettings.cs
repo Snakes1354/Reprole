@@ -82,6 +82,9 @@ public sealed class AppSettings
     /// <summary>Check GitHub for a newer version of Reprole on startup.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    /// <summary>Download and install new versions automatically (Reprole restarts; clients keep running).</summary>
+    public bool AutoInstallUpdates { get; set; } = true;
+
     // ----- Joining -----
 
     /// <summary>Favourite games, shown as one-click buttons above the Game box.</summary>
@@ -95,6 +98,17 @@ public sealed class AppSettings
 
     /// <summary>Games joined recently, newest first.</summary>
     public List<RecentPlace> RecentPlaces { get; set; } = new();
+
+    /// <summary>Put every account that joins together into the same server.</summary>
+    public bool SameServerForAll { get; set; }
+
+    // ----- Low graphics for alts -----
+
+    /// <summary>Frame rate cap for accounts marked "low graphics" (0 = don't change).</summary>
+    public int AltFpsCap { get; set; } = 30;
+
+    /// <summary>The user's own Roblox graphics settings, put back for accounts that aren't alts.</summary>
+    public Dictionary<string, string>? NormalGraphics { get; set; }
 }
 
 public sealed class RecentPlace

@@ -38,6 +38,8 @@ public partial class MainWindow : Window
     private DateTime _lastLaunchAt = DateTime.MinValue;
     private bool _warnedSingleInstance;
     private UpdateInfo? _update;
+    private bool _installingUpdate;
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
     private bool _busy;
 
     public MainWindow()
@@ -69,6 +71,9 @@ public partial class MainWindow : Window
                 "Reprole", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
+        SameServerBox.IsChecked = _settings.SameServerForAll;
+        RefreshGroupFilter();
+
         if (_settings.MultiInstanceEnabled) SetMultiInstance(true, quiet: true);
         UpdateMultiInstanceUi();
         UpdateUi();
@@ -97,7 +102,16 @@ public partial class MainWindow : Window
         _presenceTimer.Tick += async (_, _) => await RefreshPresenceAsync();
         _presenceTimer.Start();
 
-        if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync();
+        if (App.JustUpdated)
+        {
+            var v = UpdateChecker.CurrentVersion.ToString(3);
+            ActivityLog.Add(ActivityType.Info, $"Updated to Reprole {v}.");
+            SetStatus($"Updated to Reprole {v}. Your Roblox clients kept running.");
+        }
+
+        _updateTimer.Tick += async (_, _) => { if (_settings.CheckForUpdates) await CheckForUpdatesAsync(manual: false); };
+        _updateTimer.Start();
+        if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync(manual: false);
 
         await RefreshDetailsAsync(_accounts.ToList(), checkLogins: _settings.CheckLoginsOnStartup);
         await RefreshPresenceAsync();
@@ -108,6 +122,7 @@ public partial class MainWindow : Window
         _closing = true;
         _monitorTimer.Stop();
         _presenceTimer.Stop();
+        _updateTimer.Stop();
         AccruePlaytime();
         Storage.SaveClients(_tracker.Snapshot());
         Save();
@@ -346,6 +361,7 @@ public partial class MainWindow : Window
 
         var crashed = !client.CloseRequested && exitCode != 0;
         account.Status = crashed ? "Crashed" : account.LimitReached ? "Daily limit reached" : "Closed";
+        if (account.LowGraphics) _ = RestoreGraphicsLaterAsync();
 
         // A client that quietly closes right after another one was launched means Roblox's
         // single-instance check still won.
@@ -413,7 +429,7 @@ public partial class MainWindow : Window
         if (_closing || _busy) return;
 
         ActivityLog.Add(ActivityType.Relaunch,
-            target == null ? $"Relaunched after it {what}." : $"Rejoining place {target.PlaceId} after it {what}.", account);
+            target == null ? $"Relaunched after it {what}." : $"Rejoining {target.Describe()} after it {what}.", account);
         await LaunchAsync(new List<Account> { account }, target, interactive: false);
     }
 
@@ -516,16 +532,82 @@ public partial class MainWindow : Window
 
     // ----- Updates -----
 
-    private async Task CheckForUpdatesAsync()
+    /// <summary>Checks GitHub for a newer version. With auto-install on, installs it straight away.</summary>
+    /// <returns>A short result for the Settings window.</returns>
+    public async Task<string> CheckForUpdatesAsync(bool manual)
     {
-        _update = await UpdateChecker.CheckAsync();
-        if (_update == null) return;
-        UpdateText.Text = $"Reprole {_update.Version} is available. You have {UpdateChecker.CurrentVersion.ToString(3)}.";
+        if (_installingUpdate) return "An update is already being installed.";
+        var update = await UpdateChecker.CheckAsync();
+        if (update == null)
+            return $"You have the latest version (Reprole {UpdateChecker.CurrentVersion.ToString(3)}).";
+
+        _update = update;
+        UpdateText.Text = $"Reprole {update.Version} is available. You have {UpdateChecker.CurrentVersion.ToString(3)}.";
+        UpdateNowButton.IsEnabled = true;
         UpdateBanner.Visibility = Visibility.Visible;
+
+        if (manual) return $"Reprole {update.Version} is available. Use \"Update now\" at the top of the main window.";
+        if (_settings.AutoInstallUpdates && Updater.ExePath != null) await InstallUpdateAsync(automatic: true);
+        return $"Reprole {update.Version} is available.";
     }
 
-    private void OnDownloadUpdateClick(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo(_update?.Url ?? UpdateChecker.ReleasesUrl) { UseShellExecute = true });
+    private async Task InstallUpdateAsync(bool automatic)
+    {
+        if (_update is not { } update || _installingUpdate) return;
+        if (Updater.ExePath == null)
+        {
+            OpenUpdatePage();
+            return;
+        }
+
+        _installingUpdate = true;
+        UpdateNowButton.IsEnabled = false;
+        DismissUpdateButton.IsEnabled = false;
+        try
+        {
+            // Don't restart in the middle of launching accounts.
+            if (_busy) UpdateText.Text = $"Reprole {update.Version} will install once the current launch finishes…";
+            while (_busy && !_closing) await Task.Delay(1000);
+            if (_closing) return;
+
+            ActivityLog.Add(ActivityType.Info, $"Downloading Reprole {update.Version}…");
+            var progress = new Progress<double>(p =>
+                UpdateText.Text = $"Downloading Reprole {update.Version}… {p:P0}");
+            UpdateText.Text = $"Downloading Reprole {update.Version}…";
+            var file = await Updater.DownloadAsync(update, progress);
+
+            while (_busy && !_closing) await Task.Delay(1000);
+            if (_closing) return;
+
+            UpdateText.Text = $"Installing Reprole {update.Version}. Reprole will restart; your Roblox clients keep running.";
+            ActivityLog.Add(ActivityType.Info, $"Installing Reprole {update.Version} and restarting.");
+            await Task.Delay(1500);
+
+            Updater.InstallAndRestart(file);
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            ActivityLog.Add(ActivityType.Error, $"Update to {update.Version} failed: {ex.Message}");
+            UpdateText.Text = $"Couldn't install Reprole {update.Version} automatically: {ex.Message}";
+            UpdateNowButton.Content = "Download manually";
+            UpdateNowButton.IsEnabled = true;
+            DismissUpdateButton.IsEnabled = true;
+            _installingUpdate = false;
+            if (!automatic)
+                MessageBox.Show(this, $"{ex.Message}\n\nYou can download the new version from the releases page instead.",
+                    "Reprole update", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void OnUpdateNowClick(object sender, RoutedEventArgs e)
+    {
+        if (UpdateNowButton.Content as string == "Download manually") OpenUpdatePage();
+        else await InstallUpdateAsync(automatic: false);
+    }
+
+    private void OpenUpdatePage() =>
+        Process.Start(new ProcessStartInfo(_update?.PageUrl ?? UpdateChecker.ReleasesUrl) { UseShellExecute = true });
 
     private void OnDismissUpdateClick(object sender, RoutedEventArgs e) =>
         UpdateBanner.Visibility = Visibility.Collapsed;
@@ -699,6 +781,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        // "@name": join the game that user is in.
+        if (input.StartsWith('@') && input.Length > 1 && !input.Contains(' '))
+        {
+            await JoinUserByNameAsync(input[1..]);
+            return;
+        }
+
         JoinTarget target;
         try
         {
@@ -711,16 +800,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        var selected = SelectedAccounts();
-        if (selected.Count == 0)
+        if (target.FollowUserId > 0)
         {
-            var picker = new AccountPickerWindow(_accounts, _settings.LastJoinAccountIds,
-                gameName ?? (target.PlaceId > 0 ? $"place {target.PlaceId}" : "this game")) { Owner = this };
-            if (picker.ShowDialog() != true) return;
-            selected = picker.Picked;
-            _settings.LastJoinAccountIds = selected.Select(a => a.UserId).ToList();
-            Storage.SaveSettings(_settings);
+            await JoinUserAsync(target.FollowUserId, null);
+            return;
         }
+
+        var selected = PickAccounts(gameName ?? (target.PlaceId > 0 ? $"place {target.PlaceId}" : "this game"));
+        if (selected == null) return;
 
         SetBusy(true);
         try
@@ -740,7 +827,172 @@ public partial class MainWindow : Window
         }
 
         _ = RememberPlaceAsync(input, target.PlaceId, gameName);
-        await LaunchAsync(selected, target);
+        if (_settings.SameServerForAll && selected.Count > 1 && target.IsPlainPublic)
+            await LaunchTogetherAsync(selected, target);
+        else
+            await LaunchAsync(selected, target);
+    }
+
+    /// <summary>The selected accounts, or (if none are selected) the ones ticked in a small dialog. Null if cancelled.</summary>
+    private List<Account>? PickAccounts(string what)
+    {
+        var selected = SelectedAccounts();
+        if (selected.Count > 0) return selected;
+
+        var picker = new AccountPickerWindow(_accounts, _settings.LastJoinAccountIds, what) { Owner = this };
+        if (picker.ShowDialog() != true) return null;
+        _settings.LastJoinAccountIds = picker.Picked.Select(a => a.UserId).ToList();
+        Storage.SaveSettings(_settings);
+        return picker.Picked;
+    }
+
+    private void OnSameServerClick(object sender, RoutedEventArgs e)
+    {
+        _settings.SameServerForAll = SameServerBox.IsChecked == true;
+        Storage.SaveSettings(_settings);
+    }
+
+    // ----- Servers -----
+
+    private async void OnServersClick(object sender, RoutedEventArgs e)
+    {
+        var input = GameBox.Text.Trim();
+        if (input.Length == 0)
+        {
+            MessageBox.Show(this, "Pick a game first: type its name, paste a link, or use Find game.", "Servers");
+            return;
+        }
+
+        JoinTarget target;
+        try
+        {
+            target = GameLink.Parse(input);
+            if (!string.IsNullOrEmpty(target.ShareCode) && _accounts.FirstOrDefault() is { } first)
+                await RobloxApi.ResolveJoinTargetAsync(target, first.Cookie);
+        }
+        catch (FormatException)
+        {
+            await FindGameAsync(input);
+            return;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Servers", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (target.IsPrivateServer || target.FollowUserId > 0 || target.PlaceId <= 0)
+        {
+            MessageBox.Show(this, "The server list is for public games. Put a game name, Place ID or game link in the Game box.", "Servers");
+            return;
+        }
+
+        var name = _settings.RecentPlaces.FirstOrDefault(p => p.PlaceId == target.PlaceId)?.Name
+                   ?? await RobloxApi.GetPlaceNameAsync(target.PlaceId) ?? $"Place {target.PlaceId}";
+        var browser = new ServerBrowserWindow(target.PlaceId, name, _accounts.FirstOrDefault()?.Cookie) { Owner = this };
+        if (browser.ShowDialog() != true || browser.Chosen is not { } server) return;
+
+        if (browser.CopyOnly)
+        {
+            JobIdBox.Text = server.JobId;
+            SetStatus($"Server {server.ShortId} is in the Server ID box. Press Join to send accounts there.");
+            return;
+        }
+
+        var accounts = PickAccounts(name);
+        if (accounts == null) return;
+        if (accounts.Count > server.FreeSlots &&
+            MessageBox.Show(this, $"That server has room for {server.FreeSlots} more, but {accounts.Count} accounts are joining. " +
+                                  "Some may not get in. Join anyway?", "Servers", MessageBoxButton.YesNo, MessageBoxImage.Question)
+            != MessageBoxResult.Yes) return;
+
+        var serverTarget = new JoinTarget { PlaceId = target.PlaceId, JobId = server.JobId };
+        _ = RememberPlaceAsync(input, target.PlaceId, name);
+        await LaunchAsync(accounts, serverTarget);
+    }
+
+    // ----- Friends and joining users -----
+
+    private void OnFriendsClick(object sender, RoutedEventArgs e)
+    {
+        if (_accounts.Count == 0)
+        {
+            MessageBox.Show(this, "Add an account first (Add via Roblox login).", "Friends");
+            return;
+        }
+        var window = new FriendsWindow(_accounts.ToList(), this) { Owner = this };
+        window.Show();
+    }
+
+    public async Task JoinUserByNameAsync(string username)
+    {
+        if (_accounts.FirstOrDefault() is not { } first) return;
+        try
+        {
+            SetStatus($"Looking up {username}…");
+            var user = await RobloxApi.FindUserAsync(username, first.Cookie);
+            if (user == null)
+            {
+                MessageBox.Show(this, $"There's no Roblox user called \"{username}\".", "Join a user");
+                SetStatus("Ready");
+                return;
+            }
+            await JoinUserAsync(user.Id, user.Name);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Join a user", MessageBoxButton.OK, MessageBoxImage.Warning);
+            SetStatus("Ready");
+        }
+    }
+
+    /// <summary>
+    /// Sends accounts into the game a user is in. If one of your accounts can see the user's server,
+    /// everyone joins that server directly; otherwise Roblox's "follow" join is used, which works
+    /// when the user's privacy settings let that account join them.
+    /// </summary>
+    /// <param name="presence">The user's presence if already known (from the friends list).</param>
+    public async Task JoinUserAsync(long userId, string? name, UserPresence? presence = null, List<Account>? accounts = null)
+    {
+        if (_busy) return;
+        name ??= $"user {userId}";
+        accounts ??= PickAccounts($"{name}'s game");
+        if (accounts == null || accounts.Count == 0) return;
+
+        if (presence == null)
+        {
+            SetStatus($"Checking what {name} is doing…");
+            // Ask through each account until one can see the server (friends usually can).
+            foreach (var a in accounts.Concat(_accounts.Except(accounts)).Take(6))
+            {
+                try
+                {
+                    var p = (await RobloxApi.GetPresencesAsync(new[] { userId }, a.Cookie)).GetValueOrDefault(userId);
+                    if (p == null) continue;
+                    if (presence == null || p.CanJoinServer) presence = p;
+                    if (p.CanJoinServer) break;
+                }
+                catch (Exception) { /* try the next account */ }
+            }
+        }
+
+        if (presence is { InGame: false })
+        {
+            var state = presence.Type switch { 0 => "offline", 1 => "online but not in a game", 3 => "in Roblox Studio", _ => "not in a game" };
+            if (MessageBox.Show(this, $"Roblox says {name} is {state} (or hides it). Try to join anyway?", "Join a user",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            {
+                SetStatus("Ready");
+                return;
+            }
+        }
+
+        var target = presence is { CanJoinServer: true }
+            ? new JoinTarget { PlaceId = presence.PlaceId, JobId = presence.GameId }
+            : new JoinTarget { FollowUserId = userId, FollowUserName = name };
+        ActivityLog.Add(ActivityType.Info, presence is { CanJoinServer: true }
+            ? $"Joining {name}'s server in {presence.Location ?? $"place {presence.PlaceId}"}."
+            : $"Following {name} into their game.");
+        await LaunchAsync(accounts, target);
     }
 
     // ----- Finding games and favourites -----
@@ -901,6 +1153,25 @@ public partial class MainWindow : Window
         await JoinAsync(GameBox.Text.Trim(), JobIdBox.Text, gameName: null);
     }
 
+    /// <summary>Warns about banned accounts and checks multi-instance. Returns the accounts to launch, or null to stop.</summary>
+    private async Task<List<Account>?> ConfirmLaunchAsync(List<Account> accounts)
+    {
+        var banned = accounts.Where(a => a.IsBanned).ToList();
+        if (banned.Count > 0)
+        {
+            var list = string.Join("\n", banned.Select(a => $"• {a.Label}: {a.BanStatus}"));
+            var r = MessageBox.Show(this,
+                $"{(banned.Count == 1 ? "This account is" : "These accounts are")} banned:\n\n{list}\n\n" +
+                "Yes: skip them and launch the rest\nNo: launch them anyway\nCancel: don't launch",
+                "Banned accounts", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+            if (r == MessageBoxResult.Cancel) return null;
+            if (r == MessageBoxResult.Yes) accounts = accounts.Except(banned).ToList();
+            if (accounts.Count == 0) return null;
+        }
+        if (!await EnsureMultiInstanceAsync(accounts.Count)) return null;
+        return accounts;
+    }
+
     /// <param name="interactive">False for automatic relaunches: no questions are asked.</param>
     private async Task LaunchAsync(List<Account> accounts, JoinTarget? target, bool interactive = true)
     {
@@ -917,66 +1188,162 @@ public partial class MainWindow : Window
 
         if (interactive)
         {
-            var banned = accounts.Where(a => a.IsBanned).ToList();
-            if (banned.Count > 0)
-            {
-                var list = string.Join("\n", banned.Select(a => $"• {a.Label}: {a.BanStatus}"));
-                var r = MessageBox.Show(this,
-                    $"{(banned.Count == 1 ? "This account is" : "These accounts are")} banned:\n\n{list}\n\n" +
-                    "Yes: skip them and launch the rest\nNo: launch them anyway\nCancel: don't launch",
-                    "Banned accounts", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
-                if (r == MessageBoxResult.Cancel) return;
-                if (r == MessageBoxResult.Yes) accounts = accounts.Except(banned).ToList();
-                if (accounts.Count == 0) return;
-            }
-            if (!await EnsureMultiInstanceAsync(accounts.Count)) return;
+            if (await ConfirmLaunchAsync(accounts) is not { } ok) return;
+            accounts = ok;
         }
         else MultiInstance.TryActivate();
 
         SetBusy(true);
-        var failed = 0;
         try
         {
-            for (var i = 0; i < accounts.Count; i++)
-            {
-                var account = accounts[i];
-                account.Status = target == null ? "Launching…" : "Joining…";
-                SetStatus($"Launching {account.Label} ({i + 1}/{accounts.Count})…");
-                try
-                {
-                    _lastLaunchAt = DateTime.Now;
-                    var trackerId = await RobloxLauncher.LaunchAsync(account, target);
-                    _tracker.RegisterLaunch(account, trackerId, target);
-                    account.LastLaunched = DateTime.Now;
-                    account.Status = target == null ? "Launched" : "Joined game";
-                    ActivityLog.Add(ActivityType.Launch,
-                        target == null ? "Launched Roblox." : $"Launched into place {target.PlaceId}" +
-                            (target.IsPrivateServer ? " (private server)." : target.JobId != null ? $" (server {target.JobId})." : "."),
-                        account);
-                }
-                catch (Exception ex)
-                {
-                    failed++;
-                    account.Status = ex is InvalidCookieException ? "Login expired" : "Failed";
-                    ActivityLog.Add(ex is InvalidCookieException ? ActivityType.LoginExpired : ActivityType.Error,
-                        $"Launch failed: {ex.Message}", account);
-                    SetStatus($"{account.Label}: {ex.Message}");
-                    continue;
-                }
-
-                // Give each client time to start before opening the next one.
-                if (i < accounts.Count - 1)
-                    await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, _settings.LaunchDelaySeconds)));
-            }
-            Save();
-            _ = RefreshPresenceSoonAsync();
-            if (failed == 0) SetStatus($"Launched {accounts.Count} account(s).");
-            else if (accounts.Count > 1) SetStatus($"Launched {accounts.Count - failed} of {accounts.Count}; {failed} failed (see Status).");
+            var failed = await LaunchCoreAsync(accounts, target);
+            ReportLaunch(accounts.Count, failed);
         }
         finally
         {
             SetBusy(false);
         }
+    }
+
+    /// <summary>
+    /// "Same server": sends every account into one server. Picks a public server with room for all
+    /// of them; if there isn't one, launches the first account and sends the rest to its server.
+    /// </summary>
+    private async Task LaunchTogetherAsync(List<Account> accounts, JoinTarget target)
+    {
+        if (_busy) return;
+        if (await ConfirmLaunchAsync(accounts) is not { } ok) return;
+        accounts = ok;
+
+        SetBusy(true);
+        try
+        {
+            SetStatus($"Finding a server with room for {accounts.Count} accounts…");
+            ServerInfo? server = null;
+            try { server = await RobloxApi.FindServerWithRoomAsync(target.PlaceId, accounts.Count, accounts[0].Cookie); }
+            catch (Exception ex) { ActivityLog.Add(ActivityType.Info, $"Same server: couldn't list servers ({ex.Message})."); }
+
+            if (server != null)
+            {
+                var t = target.Clone();
+                t.JobId = server.JobId;
+                ActivityLog.Add(ActivityType.Info, $"Same server: picked server {server.ShortId} ({server.PlayersText} players).");
+                ReportLaunch(accounts.Count, await LaunchCoreAsync(accounts, t));
+                return;
+            }
+
+            // No public server has room: start one account, then send the others to wherever it lands.
+            var first = accounts[0];
+            if (await LaunchCoreAsync(new List<Account> { first }, target) > 0) return;
+
+            string? jobId = null;
+            long placeId = target.PlaceId;
+            for (var i = 0; i < 30 && jobId == null && !_closing; i++)
+            {
+                SetStatus($"Same server: waiting for {first.Label} to get into a server…");
+                await Task.Delay(TimeSpan.FromSeconds(4));
+                try
+                {
+                    var p = (await RobloxApi.GetPresencesAsync(new[] { first.UserId }, first.Cookie)).GetValueOrDefault(first.UserId);
+                    if (p is { CanJoinServer: true }) { jobId = p.GameId; placeId = p.PlaceId; }
+                }
+                catch (Exception) { }
+            }
+
+            var rest = accounts.Skip(1).ToList();
+            var restTarget = target.Clone();
+            if (jobId != null)
+            {
+                restTarget.JobId = jobId;
+                restTarget.PlaceId = placeId;
+            }
+            else
+            {
+                ActivityLog.Add(ActivityType.Info, $"Same server: couldn't see which server {first.Label} joined, so the others join normally.");
+            }
+            await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, _settings.LaunchDelaySeconds)));
+            ReportLaunch(accounts.Count, await LaunchCoreAsync(rest, restTarget));
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    /// <summary>Launches the accounts one after another. Returns how many failed.</summary>
+    private async Task<int> LaunchCoreAsync(List<Account> accounts, JoinTarget? target)
+    {
+        // Low graphics: launch normal accounts first, then the alts, so the shared Roblox settings
+        // file only has to change once.
+        var useGraphics = accounts.Any(a => a.LowGraphics) || _settings.NormalGraphics != null;
+        if (accounts.Any(a => a.LowGraphics) && accounts.Any(a => !a.LowGraphics))
+            accounts = accounts.OrderBy(a => a.LowGraphics).ToList();
+        bool? previousLow = null;
+        var failed = 0;
+
+        for (var i = 0; i < accounts.Count; i++)
+        {
+            var account = accounts[i];
+            account.Status = target == null ? "Launching…" : "Joining…";
+            SetStatus($"Launching {account.Label} ({i + 1}/{accounts.Count})…");
+            try
+            {
+                if (useGraphics)
+                {
+                    // Give the previous client time to read its graphics settings before they change.
+                    if (previousLow != null && previousLow != account.LowGraphics)
+                    {
+                        var wait = 8 - Math.Max(1, _settings.LaunchDelaySeconds);
+                        if (wait > 0) await Task.Delay(TimeSpan.FromSeconds(wait));
+                    }
+                    var error = RobloxGraphics.Prepare(account.LowGraphics, _settings);
+                    if (error != null && account.LowGraphics) ActivityLog.Add(ActivityType.Error, error, account);
+                    previousLow = account.LowGraphics;
+                }
+
+                _lastLaunchAt = DateTime.Now;
+                var trackerId = await RobloxLauncher.LaunchAsync(account, target);
+                _tracker.RegisterLaunch(account, trackerId, target);
+                account.LastLaunched = DateTime.Now;
+                account.Status = target == null ? "Launched" : "Joined game";
+                ActivityLog.Add(ActivityType.Launch,
+                    target == null ? "Launched Roblox." : $"Launched into {target.Describe()}." +
+                        (account.LowGraphics ? " (low graphics)" : ""),
+                    account);
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                account.Status = ex is InvalidCookieException ? "Login expired" : "Failed";
+                ActivityLog.Add(ex is InvalidCookieException ? ActivityType.LoginExpired : ActivityType.Error,
+                    $"Launch failed: {ex.Message}", account);
+                SetStatus($"{account.Label}: {ex.Message}");
+                continue;
+            }
+
+            // Give each client time to start before opening the next one.
+            if (i < accounts.Count - 1)
+                await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, _settings.LaunchDelaySeconds)));
+        }
+
+        Save();
+        _ = RefreshPresenceSoonAsync();
+        if (previousLow == true) _ = RestoreGraphicsLaterAsync();
+        return failed;
+    }
+
+    private void ReportLaunch(int count, int failed)
+    {
+        if (failed == 0) SetStatus($"Launched {count} account(s).");
+        else if (count > 1) SetStatus($"Launched {count - failed} of {count}; {failed} failed (see Status).");
+    }
+
+    /// <summary>After alts have started (or closed), put the user's own graphics settings back.</summary>
+    private async Task RestoreGraphicsLaterAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(20));
+        if (_busy || _closing) return; // the next launch sets what it needs
+        RobloxGraphics.RestoreNormal(_settings);
     }
 
     private async Task RefreshPresenceSoonAsync()
@@ -1380,9 +1747,120 @@ public partial class MainWindow : Window
 
     private bool MatchesSearch(object item)
     {
+        if (item is not Account a) return true;
+        if (_groupFilter != null && !a.Groups.Contains(_groupFilter, StringComparer.OrdinalIgnoreCase)) return false;
         var q = SearchBox?.Text.Trim();
-        if (string.IsNullOrEmpty(q) || item is not Account a) return true;
-        return a.SearchText.Contains(q, StringComparison.OrdinalIgnoreCase);
+        return string.IsNullOrEmpty(q) || a.SearchText.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ----- Account groups -----
+
+    private const string AllAccountsItem = "All accounts";
+    private string? _groupFilter;
+    private bool _refreshingGroups;
+
+    private List<string> AllGroups() =>
+        _accounts.SelectMany(a => a.Groups).Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
+
+    private void RefreshGroupFilter()
+    {
+        _refreshingGroups = true;
+        var groups = AllGroups();
+        if (_groupFilter != null && !groups.Contains(_groupFilter, StringComparer.OrdinalIgnoreCase)) _groupFilter = null;
+        GroupFilter.ItemsSource = new[] { AllAccountsItem }.Concat(groups).ToList();
+        GroupFilter.SelectedItem = _groupFilter ?? AllAccountsItem;
+        GroupFilter.Visibility = groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DeleteGroupButton.Visibility = _groupFilter != null ? Visibility.Visible : Visibility.Collapsed;
+        _refreshingGroups = false;
+    }
+
+    private void OnGroupFilterChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_refreshingGroups) return;
+        var chosen = GroupFilter.SelectedItem as string;
+        _groupFilter = chosen == null || chosen == AllAccountsItem ? null : chosen;
+        DeleteGroupButton.Visibility = _groupFilter != null ? Visibility.Visible : Visibility.Collapsed;
+        _view.Refresh();
+
+        // Select the whole group, ready to Launch or Join.
+        if (_groupFilter != null) AccountList.SelectAll();
+        else AccountList.UnselectAll();
+        UpdateUi();
+        if (_groupFilter != null)
+            SetStatus($"Group \"{_groupFilter}\": {AccountList.SelectedItems.Count} account(s) selected. Press Launch selected or Join.");
+    }
+
+    private void OnDeleteGroupClick(object sender, RoutedEventArgs e)
+    {
+        if (_groupFilter is not { } group) return;
+        if (MessageBox.Show(this, $"Delete the group \"{group}\"? The accounts in it are kept.", "Delete group",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        foreach (var a in _accounts)
+            if (a.Groups.Contains(group, StringComparer.OrdinalIgnoreCase))
+                a.SetGroups(a.Groups.Where(g => !g.Equals(group, StringComparison.OrdinalIgnoreCase)));
+        _groupFilter = null;
+        Save();
+        RefreshGroupFilter();
+        _view.Refresh();
+        UpdateUi();
+    }
+
+    private void OnAccountMenuOpening(object sender, System.Windows.Controls.ContextMenuEventArgs e)
+    {
+        var selected = SelectedAccounts();
+        LowGfxMenuItem.IsChecked = selected.Count > 0 && selected.All(a => a.LowGraphics);
+
+        GroupsMenu.Items.Clear();
+        var newGroup = new System.Windows.Controls.MenuItem { Header = "New group with selected…" };
+        newGroup.Click += (_, _) => AddToNewGroup();
+        GroupsMenu.Items.Add(newGroup);
+
+        var groups = AllGroups();
+        if (groups.Count > 0) GroupsMenu.Items.Add(new System.Windows.Controls.Separator());
+        foreach (var group in groups)
+        {
+            var inGroup = selected.Count > 0 && selected.All(a => a.Groups.Contains(group, StringComparer.OrdinalIgnoreCase));
+            var item = new System.Windows.Controls.MenuItem { Header = group, IsCheckable = true, IsChecked = inGroup,
+                ToolTip = inGroup ? "Remove the selected accounts from this group" : "Add the selected accounts to this group" };
+            item.Click += (_, _) => SetGroupMembership(group, add: !inGroup);
+            GroupsMenu.Items.Add(item);
+        }
+        GroupsMenu.IsEnabled = selected.Count > 0;
+    }
+
+    private void AddToNewGroup()
+    {
+        var name = InputDialog.Ask(this, "New group", "Name for the group (like \"Farm alts\"):")?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        SetGroupMembership(name, add: true);
+    }
+
+    private void SetGroupMembership(string group, bool add)
+    {
+        var selected = SelectedAccounts();
+        foreach (var a in selected)
+        {
+            if (add) a.SetGroups(a.Groups.Append(group));
+            else a.SetGroups(a.Groups.Where(g => !g.Equals(group, StringComparison.OrdinalIgnoreCase)));
+        }
+        Save();
+        RefreshGroupFilter();
+        _view.Refresh();
+        UpdateUi();
+        SetStatus(add ? $"Added {selected.Count} account(s) to \"{group}\"." : $"Removed {selected.Count} account(s) from \"{group}\".");
+    }
+
+    private void OnLowGraphicsClick(object sender, RoutedEventArgs e)
+    {
+        var selected = SelectedAccounts();
+        if (selected.Count == 0) return;
+        var on = !selected.All(a => a.LowGraphics);
+        foreach (var a in selected) a.LowGraphics = on;
+        Save();
+        SetStatus(on
+            ? $"{selected.Count} account(s) will launch with low graphics. Already-open clients change next time they launch."
+            : $"{selected.Count} account(s) will launch with your normal graphics.");
     }
 
     // ----- Helpers -----

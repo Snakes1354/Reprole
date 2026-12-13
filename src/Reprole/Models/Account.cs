@@ -52,6 +52,32 @@ public sealed class Account : INotifyPropertyChanged
     [JsonIgnore]
     public bool HasNote => !string.IsNullOrWhiteSpace(Note);
 
+    private List<string> _groups = new();
+    private bool _lowGraphics;
+
+    /// <summary>Account groups this account is in (like "Farm alts").</summary>
+    public List<string> Groups
+    {
+        get => _groups;
+        set { _groups = value ?? new(); OnChanged(); OnChanged(nameof(GroupsText)); OnChanged(nameof(HasGroups)); }
+    }
+
+    [JsonIgnore]
+    public string GroupsText => string.Join(", ", _groups);
+
+    [JsonIgnore]
+    public bool HasGroups => _groups.Count > 0;
+
+    /// <summary>Launch this account with Roblox's lowest graphics settings.</summary>
+    public bool LowGraphics
+    {
+        get => _lowGraphics;
+        set { _lowGraphics = value; OnChanged(); }
+    }
+
+    public void SetGroups(IEnumerable<string> groups) =>
+        Groups = groups.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
+
     /// <summary>Colour tag as a hex colour ("#E5484D"), or empty for none.</summary>
     public string Color
     {
@@ -157,7 +183,7 @@ public sealed class Account : INotifyPropertyChanged
                          : Username;
 
     [JsonIgnore]
-    public string SearchText => $"{Alias} {DisplayName} {Username} {UserId} {Note}";
+    public string SearchText => $"{Alias} {DisplayName} {Username} {UserId} {Note} {GroupsText}";
 
     [JsonIgnore]
     public string LastLaunchedText => LastLaunched?.ToString("g") ?? "Never";

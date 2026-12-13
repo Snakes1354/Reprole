@@ -20,12 +20,33 @@ public sealed class JoinTarget
     public string? ShareCode { get; set; }
     public string? ShareType { get; set; }
 
+    /// <summary>Join whatever game this user is in (Roblox's "Join" button on a friend).</summary>
+    public long FollowUserId { get; set; }
+
+    /// <summary>Name of the followed user, for messages.</summary>
+    public string? FollowUserName { get; set; }
+
     public bool IsPrivateServer => LinkCode != null || AccessCode != null;
+
+    /// <summary>A public game with no particular server chosen.</summary>
+    public bool IsPlainPublic => FollowUserId == 0 && !IsPrivateServer && string.IsNullOrEmpty(JobId) && PlaceId > 0;
+
+    /// <summary>Short description for the activity log.</summary>
+    public string Describe() =>
+        FollowUserId > 0 ? $"following {FollowUserName ?? $"user {FollowUserId}"}"
+        : IsPrivateServer ? $"place {PlaceId} (private server)"
+        : !string.IsNullOrEmpty(JobId) ? $"place {PlaceId} (server {JobId})"
+        : $"place {PlaceId}";
+
+    public JoinTarget Clone() => (JoinTarget)MemberwiseClone();
 
     public string PlaceLauncherUrl(long browserTrackerId)
     {
         static string E(string v) => Uri.EscapeDataString(v);
         const string Base = "https://www.roblox.com/Game/PlaceLauncher.ashx?";
+
+        if (FollowUserId > 0)
+            return Base + $"request=RequestFollowUser&browserTrackerId={browserTrackerId}&userId={FollowUserId}";
 
         if (IsPrivateServer)
             return Base + $"request=RequestPrivateGame&placeId={PlaceId}" +
@@ -45,7 +66,8 @@ public static class GameLink
     /// <summary>
     /// Understands: a Place ID ("606849621"), a game link (roblox.com/games/606849621/...),
     /// a private server link (...?privateServerLinkCode=...), a server link
-    /// (games/start?placeId=...&amp;gameInstanceId=...) and roblox.com/share?code=... links.
+    /// (games/start?placeId=...&amp;gameInstanceId=...), roblox.com/share?code=... links and
+    /// profile links (roblox.com/users/123/profile: join the game that user is in).
     /// </summary>
     public static JoinTarget Parse(string input, string? jobId = null)
     {
@@ -67,7 +89,11 @@ public static class GameLink
             var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
             var first = segments.Length > 0 ? segments[0].ToLowerInvariant() : "";
 
-            if (first == "share")
+            if (first == "users" && segments.Length > 1 && long.TryParse(segments[1], out var uid))
+            {
+                target.FollowUserId = uid; // a profile link: join the game that user is in
+            }
+            else if (first == "share")
             {
                 target.ShareCode = query["code"];
                 target.ShareType = query["type"] ?? "Server";
@@ -87,7 +113,7 @@ public static class GameLink
 
         if (!string.IsNullOrWhiteSpace(jobId)) target.JobId = jobId.Trim();
 
-        if (target.PlaceId <= 0 && string.IsNullOrEmpty(target.ShareCode))
+        if (target.PlaceId <= 0 && string.IsNullOrEmpty(target.ShareCode) && target.FollowUserId <= 0)
             throw new FormatException("Couldn't find a game in that link. Paste a Place ID or a roblox.com game link.");
 
         return target;

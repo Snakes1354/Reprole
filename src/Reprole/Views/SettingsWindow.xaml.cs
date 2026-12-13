@@ -39,12 +39,16 @@ public partial class SettingsWindow : Window
         RelaunchBox.IsChecked = settings.AutoRelaunchOnCrash;
         PresenceBox.IsChecked = settings.ShowOnlineStatus;
         UpdatesBox.IsChecked = settings.CheckForUpdates;
+        AutoUpdateBox.IsChecked = settings.AutoInstallUpdates;
+        UpdateResultText.Text = $"You have Reprole {UpdateChecker.CurrentVersion.ToString(3)}.";
         RejoinBox.IsChecked = settings.AutoRejoinOnDisconnect;
         ClipboardBox.IsChecked = settings.FillGameFromClipboard;
         MinimizeBox.IsChecked = settings.AutoMinimizeBackground;
         AntiAfkBox.IsChecked = settings.AntiAfkEnabled;
         AfkSlider.Value = Math.Clamp(settings.AntiAfkIntervalMinutes, 1, 19);
         OnAfkChanged(this, null!);
+        AltFpsBox.SelectedItem = AltFpsBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == settings.AltFpsCap.ToString()) ?? AltFpsBox.Items[1];
         AfkKeyBox.SelectedItem = AfkKeyBox.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(i => (string)i.Tag == settings.AntiAfkKey) ?? AfkKeyBox.Items[0];
         AfkMethodBox.SelectedItem = AfkMethodBox.Items.Cast<ComboBoxItem>()
@@ -134,12 +138,14 @@ public partial class SettingsWindow : Window
         _settings.AutoRelaunchOnCrash = RelaunchBox.IsChecked == true;
         _settings.ShowOnlineStatus = PresenceBox.IsChecked == true;
         _settings.CheckForUpdates = UpdatesBox.IsChecked == true;
+        _settings.AutoInstallUpdates = AutoUpdateBox.IsChecked == true;
         _settings.AutoRejoinOnDisconnect = RejoinBox.IsChecked == true;
         _settings.FillGameFromClipboard = ClipboardBox.IsChecked == true;
         _settings.AutoMinimizeBackground = MinimizeBox.IsChecked == true;
         _settings.AntiAfkEnabled = AntiAfkBox.IsChecked == true;
         _settings.AntiAfkIntervalMinutes = (int)AfkSlider.Value;
         _settings.AntiAfkKey = (AfkKeyBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Space";
+        _settings.AltFpsCap = int.TryParse((AltFpsBox.SelectedItem as ComboBoxItem)?.Tag as string, out var fps) ? fps : 30;
         _settings.AntiAfkMethod = (AfkMethodBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Quiet";
         _settings.NotifyCrashes = NotifyCrashBox.IsChecked == true;
         _settings.NotifyDisconnects = NotifyDisconnectBox.IsChecked == true;
@@ -238,5 +244,14 @@ public partial class SettingsWindow : Window
     {
         Directory.CreateDirectory(Storage.Folder);
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Storage.Folder}\"") { UseShellExecute = true });
+    }
+
+    private async void OnCheckUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (Owner is not MainWindow main) return;
+        CheckUpdateButton.IsEnabled = false;
+        UpdateResultText.Text = "Checking…";
+        try { UpdateResultText.Text = await main.CheckForUpdatesAsync(manual: true); }
+        finally { CheckUpdateButton.IsEnabled = true; }
     }
 }
