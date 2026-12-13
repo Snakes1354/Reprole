@@ -5,7 +5,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Multi-instance:** open as many Roblox clients as you like at the same time.
 - **Account manager:** save your accounts and launch any of them in one click, without logging in again.
 - **Add via Roblox login:** log in through the normal Roblox login page inside Reprole. You don't need to copy cookies.
-- **Join a game:** send the selected accounts into a game, a specific server, or a private server.
+- **Easy joining:** search for games by name, keep favourites as one-click buttons, or just copy a game link. Reprole fills it in.
 - **Avatars and Robux:** see each account's avatar and Robux balance. Logins are checked when Reprole starts.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
@@ -33,14 +33,28 @@ When a new version comes out, Reprole shows a banner with a **Download** button.
    Repeat this for each account. Each login uses its own private browser session, so adding one account doesn't log out another.
 3. Select one or more accounts (Ctrl/Shift-click) and click **Launch**, or double-click an account.
    When you launch several accounts, Reprole waits a few seconds between each client.
-4. To go straight into a game, paste a Place ID or game link into the **Game** box at the bottom,
-   select the accounts, and click **Join with selected**. Games you've joined appear in the box's drop-down list.
+4. To go straight into a game, see **Joining a game** below.
 5. Keep Reprole open while you play. Multi-instance only works while Reprole is running.
+
+### Joining a game
+
+There are several quick ways:
+
+- **Search by name:** click **🔍 Find game** (or type a name like `adopt me` in the Game box and press Enter).
+  Pick a game from the results and click **Join**.
+- **Favourites:** click **☆** in search results, or next to the Game box, to add a game to the favourites bar.
+  After that, one click on its button joins it. Right-click a favourite to remove it.
+- **Copy a link:** copy a game link from your browser, then switch to Reprole. It's filled in for you, so just press **Enter**.
+  You can also drag a link onto the window.
+- **Recent games** are in the Game box's drop-down list and at the top of **Find game**.
+
+Reprole sends the accounts selected in the list. If none are selected, it asks which accounts to send and remembers your choice for next time.
 
 ### What the Game box accepts
 
-| You paste | It joins |
+| You type or paste | It joins |
 | --- | --- |
+| A game name, like `adopt me` | Opens search results for that name |
 | `606849621` or `https://www.roblox.com/games/606849621/...` | Any server of that game |
 | A game link, plus a **Server ID** (JobId) in the box beside it | That exact server |
 | `https://www.roblox.com/games/...?privateServerLinkCode=...` | That private server |
@@ -131,9 +145,29 @@ The backup is encrypted with AES-256, and only that password opens it.
 
 ## How it works
 
-- **Multi-instance:** when Roblox starts, it creates a lock (`ROBLOX_singletonMutex` / `ROBLOX_singletonEvent`) that allows only one client at a time. Reprole creates and holds that lock first, so each new client starts alongside the others.
+- **Multi-instance:** when Roblox starts, it creates a named lock (`ROBLOX_singletonEvent`, and `ROBLOX_singletonMutex` in older versions)
+  that allows only one client at a time. Reprole takes both names first, so Roblox can't create its lock and each new client starts alongside the others.
 - **Launching:** Reprole uses the saved login to get a one-time authentication ticket from `auth.roblox.com`, then starts the Roblox player with it, the same way the website's Play button does.
 - **Storage:** accounts are kept in `%APPDATA%\Reprole\accounts.dat`, encrypted with Windows DPAPI. Only your Windows user on this PC can decrypt the file.
+
+## Troubleshooting multi-instance
+
+The dot next to **Multi-instance** (top right) shows its state:
+
+| Dot | Meaning |
+| --- | --- |
+| Green | On: open as many clients as you like. |
+| Orange | Waiting: a Roblox window that was open **before** Reprole started is blocking it. Close that window (or click **Close all Roblox**) and the dot turns green on its own. |
+| Grey | Off: each new client closes the previous one. Tick the box to turn it on. |
+
+Things to know:
+
+- **Start Reprole before Roblox.** If Roblox is already open, Reprole offers to close it when you launch.
+- **Keep Reprole open while you play.** Closing Reprole doesn't close your clients, but new ones opened afterwards will close the old ones.
+- If a client closes by itself right after you open another one, Reprole tells you in the status bar and the **Activity log**.
+  That means Roblox still enforced one client at a time, usually because a Roblox update changed how it does that. Check for a newer Reprole.
+- The Microsoft Store version of Roblox isn't supported. Install Roblox from roblox.com.
+- Other multi-instance tools (for example Bloxstrap's multi-instance setting) can run alongside Reprole.
 
 ## Security
 

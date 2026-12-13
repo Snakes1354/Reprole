@@ -48,7 +48,9 @@
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12"
                            Text="Raise this if clients fail to open when you launch several accounts at once."/>
                 <CheckBox x:Name="CheckOnStartup" Content="Check logins and load Robux when Reprole starts"
-                          Margin="0,0,0,16"/>
+                          Margin="0,0,0,6"/>
+                <CheckBox x:Name="ClipboardBox" Content="Fill in Roblox game links I copy" Margin="0,0,0,16"
+                          ToolTip="When you copy a game link and switch to Reprole, it's put in the Game box for you"/>
 
                 <TextBlock Text="PERFORMANCE" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="OptimizeBox" Content="Turn down the Roblox clients I'm not using" FontWeight="SemiBold"
