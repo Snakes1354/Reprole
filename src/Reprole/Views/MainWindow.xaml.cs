@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private readonly AudioMuter _audio = new();
     private readonly RobloxLogWatcher _logs = new();
     private DiscordNotifier? _discord;
+    private AntiAfk? _antiAfk;
+    private int _lastMinimizeActive;
     private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _presenceTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly Dictionary<long, List<DateTime>> _relaunches = new();
@@ -71,6 +73,7 @@ public partial class MainWindow : Window
 
         _perf = new PerformanceManager(_settings);
         _discord = new DiscordNotifier(_settings);
+        _antiAfk = new AntiAfk(_settings);
         _tracker.ClientStarted += OnClientStarted;
         _tracker.ClientExited += OnClientExited;
         _logs.Disconnected += OnClientDisconnected;
@@ -137,8 +140,18 @@ public partial class MainWindow : Window
             }
             catch (Exception) { /* keep monitoring */ }
 
-            try { _perf.Tick(processes); }
-            catch (Exception) { /* keep monitoring */ }
+            // While anti-AFK briefly moves focus between windows, don't treat that as you switching clients.
+            if (_antiAfk?.IsBusy != true)
+            {
+                try { _perf.Tick(processes); }
+                catch (Exception) { /* keep monitoring */ }
+
+                try { AutoMinimize(processes); }
+                catch (Exception) { /* keep monitoring */ }
+            }
+
+            if (_antiAfk != null && !_antiAfk.IsBusy)
+                _ = RunAntiAfkAsync(processes.Select(p => p.Id).ToList(), _perf.ActivePid);
 
             try { UpdateMuting(processes); }
             catch (Exception) { /* no audio device, etc. */ }
@@ -162,6 +175,8 @@ public partial class MainWindow : Window
             foreach (var p in processes) p.Dispose();
         }
 
+        UpdateTotals();
+
         if (_perf.ClientCount == 0)
         {
             PerfText.Text = "No clients running";
@@ -170,8 +185,88 @@ public partial class MainWindow : Window
         var gb = _perf.TotalMemoryBytes / 1024d / 1024 / 1024;
         var text = $"{_perf.ClientCount} client{(_perf.ClientCount == 1 ? "" : "s")} · {gb:0.0} GB RAM";
         if (_perf.ThrottledCount > 0) text += $" · {_perf.ThrottledCount} turned down";
+        if (_settings.AntiAfkEnabled && _antiAfk != null)
+        {
+            var mins = Math.Max(0, (int)Math.Ceiling((_antiAfk.NextRun - DateTime.Now).TotalMinutes));
+            text += $" · anti-AFK in {mins} min";
+        }
         PerfText.Text = text;
     }
+
+    private async Task RunAntiAfkAsync(List<int> pids, int activePid)
+    {
+        try
+        {
+            var nudged = await _antiAfk!.TickAsync(pids, activePid);
+            if (nudged > 0) SetStatus($"Anti-AFK: pressed a key in {nudged} client(s) so Roblox doesn't kick them.");
+        }
+        catch (Exception ex)
+        {
+            ActivityLog.Add(ActivityType.Error, $"Anti-AFK failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>When you switch to a Roblox client, minimizes the others (they then use far less GPU).</summary>
+    private void AutoMinimize(Process[] processes)
+    {
+        var active = _perf!.ActivePid;
+        if (!_settings.AutoMinimizeBackground || processes.Length < 2 || active == 0)
+        {
+            _lastMinimizeActive = active;
+            return;
+        }
+        if (active == _lastMinimizeActive) return; // only act when you switch clients
+        _lastMinimizeActive = active;
+
+        foreach (var p in processes)
+        {
+            if (p.Id == active) continue;
+            var hwnd = Native.FindMainWindow(p.Id);
+            if (hwnd != IntPtr.Zero && !Native.IsIconic(hwnd))
+                Native.ShowWindowCmd(hwnd, Native.SW_SHOWMINNOACTIVE);
+        }
+    }
+
+    // ----- Totals -----
+
+    private void UpdateTotals()
+    {
+        var inGame = _accounts.Count(a => a.PresenceType == 2);
+        var online = _accounts.Count(a => a.PresenceType is 1 or 3);
+        var robux = _accounts.Sum(a => a.Robux ?? 0);
+        var today = TimeSpan.FromSeconds(_accounts
+            .Where(a => a.PlaytimeDay == DateTime.Today)
+            .Sum(a => a.PlaytimeTodaySeconds));
+        var banned = _accounts.Count(a => a.IsBanned);
+        var expired = _accounts.Count(a => a.Status == "Login expired");
+
+        var key = $"{_accounts.Count}|{inGame}|{online}|{robux}|{(int)today.TotalMinutes}|{banned}|{expired}";
+        if (key == _totalsKey) return;
+        _totalsKey = key;
+
+        var muted = (System.Windows.Media.Brush)FindResource("Muted");
+        SummaryText.Inlines.Clear();
+        void Add(string text, System.Windows.Media.Brush? brush = null, bool bold = false)
+        {
+            if (SummaryText.Inlines.Count > 0)
+                SummaryText.Inlines.Add(new System.Windows.Documents.Run("   •   ") { Foreground = muted });
+            SummaryText.Inlines.Add(new System.Windows.Documents.Run(text)
+            {
+                Foreground = brush ?? (System.Windows.Media.Brush)FindResource("Text"),
+                FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal
+            });
+        }
+
+        Add($"{_accounts.Count} account{(_accounts.Count == 1 ? "" : "s")}");
+        if (inGame > 0) Add($"{inGame} in game", new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)));
+        if (online > 0) Add($"{online} online", new SolidColorBrush(Color.FromRgb(0x3B, 0x82, 0xF6)));
+        Add($"R$ {robux:N0} total");
+        Add($"{(today.TotalHours >= 1 ? $"{(int)today.TotalHours}h {today.Minutes:00}m" : $"{today.Minutes}m")} played today");
+        if (banned > 0) Add($"{banned} banned", new SolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D)), bold: true);
+        if (expired > 0) Add($"{expired} login{(expired == 1 ? "" : "s")} expired", new SolidColorBrush(Color.FromRgb(0xA8, 0x55, 0xF7)), bold: true);
+    }
+
+    private string _totalsKey = "";
 
     private void UpdateMuting(Process[] processes)
     {
@@ -778,7 +873,22 @@ public partial class MainWindow : Window
     private async Task LaunchAsync(List<Account> accounts, JoinTarget? target, bool interactive = true)
     {
         if (accounts.Count == 0 || _busy) return;
-        if (interactive) { if (!await EnsureMultiInstanceAsync(accounts.Count)) return; }
+        if (interactive)
+        {
+            var banned = accounts.Where(a => a.IsBanned).ToList();
+            if (banned.Count > 0)
+            {
+                var list = string.Join("\n", banned.Select(a => $"• {a.Label}: {a.BanStatus}"));
+                var r = MessageBox.Show(this,
+                    $"{(banned.Count == 1 ? "This account is" : "These accounts are")} banned:\n\n{list}\n\n" +
+                    "Yes: skip them and launch the rest\nNo: launch them anyway\nCancel: don't launch",
+                    "Banned accounts", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+                if (r == MessageBoxResult.Cancel) return;
+                if (r == MessageBoxResult.Yes) accounts = accounts.Except(banned).ToList();
+                if (accounts.Count == 0) return;
+            }
+            if (!await EnsureMultiInstanceAsync(accounts.Count)) return;
+        }
         else MultiInstance.TryActivate();
 
         SetBusy(true);
@@ -1076,9 +1186,26 @@ public partial class MainWindow : Window
             a.DisplayName = user.DisplayName;
             a.Status = "Logged in";
             a.Robux = await SafeRobuxAsync(a);
+
+            var ban = await RobloxApi.GetModerationAsync(a.Cookie);
+            if (ban != null)
+            {
+                if (a.BanStatus != ban) ActivityLog.Add(ActivityType.Error, $"Account is banned: {ban}.", a);
+                a.BanStatus = ban;
+                a.Status = "Banned";
+            }
+            else a.BanStatus = "";
         }
         catch (InvalidCookieException)
         {
+            // A terminated account's login stops working too; tell the two apart.
+            if (await RobloxApi.IsTerminatedAsync(a.UserId) == true)
+            {
+                if (a.BanStatus != "Terminated") ActivityLog.Add(ActivityType.Error, "Account is terminated (permanently banned).", a);
+                a.BanStatus = "Terminated";
+                a.Status = "Terminated";
+                return;
+            }
             if (a.Status != "Login expired")
                 ActivityLog.Add(ActivityType.LoginExpired, "The saved login has expired. Right-click → Log in again.", a);
             a.Status = "Login expired";
@@ -1193,6 +1320,8 @@ public partial class MainWindow : Window
             _perf?.Invalidate();
             _muteState = "";
             ThemeManager.Apply(_settings.Theme);
+            _totalsKey = ""; // redraw the totals in the new theme's colours
+            _antiAfk?.Reschedule();
             await RefreshPresenceAsync();
         }
         if (dlg.Imported.Count > 0)

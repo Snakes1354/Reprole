@@ -11,6 +11,10 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
 - **Window tools:** each Roblox window is named after its account, windows can be tiled in a grid, and clients you aren't using are muted.
 - **Auto-relaunch and auto-rejoin:** if a client crashes or gets disconnected, Reprole reopens it in the same game.
+- **Anti-AFK:** stops Roblox kicking idle accounts after 20 minutes.
+- **Auto-minimize:** when you switch to a client, the others are minimized so they use less GPU.
+- **Ban check:** shows which accounts are banned or terminated, and warns before you launch them.
+- **Totals:** a bar with total Robux, how many accounts are online or in a game, and today's playtime.
 - **Playtime:** see how long each account has been playing this session, today, and overall.
 - **Notes and colour tags:** label accounts so you can tell them apart at a glance.
 - **Dark mode**, an **activity log**, and **Discord notifications** for crashes, disconnects and expired logins.
@@ -102,6 +106,29 @@ In **Settings → Discord notifications**, paste a webhook link from your Discor
 (channel settings → **Integrations** → **Webhooks** → **Copy Webhook URL**) and click **Send test**.
 Reprole then posts a message when a client crashes or is relaunched, gets disconnected, or a saved login expires.
 Each type can be turned on or off. Messages include the account's name but never its login.
+
+### Anti-AFK
+
+Roblox disconnects players who don't press anything for 20 minutes. Reprole presses a key (Space by default)
+in each idle client every 10 minutes. The client you're playing is skipped. The header shows when the next press is due.
+
+In **Settings → Anti-AFK** you can change the interval, the key (Space to jump, or Right arrow to turn the camera), and the method:
+
+- **Quiet** (default) sends the key straight to each window, without switching windows.
+- **Reliable** briefly brings each idle window to the front, presses the key, and switches back. It waits while you're typing.
+  Use this if idle clients still get kicked with Quiet.
+
+### Auto-minimize
+
+While two or more clients are running, switching to one minimizes the others. A minimized client stops drawing,
+so it uses far less GPU. It only happens when you switch clients, so **Arrange in grid** still works until you next click a different client.
+You can turn it off in **Settings → Roblox windows**.
+
+### Ban check
+
+When logins are checked (on startup, or **Check login**), Reprole also checks for bans. Banned accounts get a red **BANNED** label.
+Hover over it to see the ban and when it ends. Reprole asks before launching them.
+Terminated accounts are labelled *Terminated* instead of *Login expired*.
 
 ### Online status
 

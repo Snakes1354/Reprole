@@ -45,6 +45,23 @@ public sealed class AppSettings
     /// <summary>Reopen a client in the same game when it gets disconnected (detected from Roblox's logs).</summary>
     public bool AutoRejoinOnDisconnect { get; set; } = true;
 
+    /// <summary>Minimize the other Roblox clients when you switch to one (while 2+ are running).</summary>
+    public bool AutoMinimizeBackground { get; set; } = true;
+
+    // ----- Anti-AFK -----
+
+    /// <summary>Press a key in idle clients every few minutes so Roblox doesn't kick them after 20 minutes.</summary>
+    public bool AntiAfkEnabled { get; set; } = true;
+
+    /// <summary>Minutes between key presses (1–19).</summary>
+    public int AntiAfkIntervalMinutes { get; set; } = 10;
+
+    /// <summary>"Quiet" (no focus change) or "Reliable" (briefly focuses each window).</summary>
+    public string AntiAfkMethod { get; set; } = "Quiet";
+
+    /// <summary>"Space" (jump) or "Right" (turn camera).</summary>
+    public string AntiAfkKey { get; set; } = "Space";
+
     // ----- Appearance -----
 
     /// <summary>"System", "Light" or "Dark".</summary>

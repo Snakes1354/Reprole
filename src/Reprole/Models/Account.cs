@@ -17,6 +17,7 @@ public sealed class Account : INotifyPropertyChanged
     private string _note = "";
     private string _color = "";
     private DateTime? _sessionStart;
+    private string _banStatus = "";
     private int _presenceType = -1;
     private string _presenceText = "";
 
@@ -164,6 +165,17 @@ public sealed class Account : INotifyPropertyChanged
 
     [JsonIgnore]
     public string RobuxText => Robux?.ToString("N0") ?? "—";
+
+    /// <summary>Why the account can't play: "Terminated" or a ban like "Ban 1 Day (until ...)". Empty if fine (not saved).</summary>
+    [JsonIgnore]
+    public string BanStatus
+    {
+        get => _banStatus;
+        set { _banStatus = value ?? ""; OnChanged(); OnChanged(nameof(IsBanned)); }
+    }
+
+    [JsonIgnore]
+    public bool IsBanned => !string.IsNullOrEmpty(BanStatus);
 
     /// <summary>-1 unknown, 0 offline, 1 online, 2 in game, 3 in Studio, 4 invisible (not saved).</summary>
     [JsonIgnore]

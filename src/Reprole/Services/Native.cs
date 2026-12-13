@@ -44,6 +44,78 @@ internal static class Native
     private const uint SPI_GETWORKAREA = 0x0030;
     private const int ProcessCommandLineInformation = 60;
 
+    // ----- Input and focus (anti-AFK, auto-minimize) -----
+
+    public const uint WM_KEYDOWN = 0x0100;
+    public const uint WM_KEYUP = 0x0101;
+    public const int SW_SHOWMINNOACTIVE = 7;
+
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint mapType);
+    [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, INPUT[] inputs, int size);
+    [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+    [DllImport("user32.dll", EntryPoint = "ShowWindow")] private static extern bool ShowWindowRaw(IntPtr hwnd, int cmd);
+
+    [StructLayout(LayoutKind.Sequential)] private struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT { public uint type; public InputUnion u; }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputUnion { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+
+    public static void ShowWindowCmd(IntPtr hwnd, int cmd) => ShowWindowRaw(hwnd, cmd);
+
+    /// <summary>How long since the user last touched the keyboard or mouse.</summary>
+    public static TimeSpan IdleTime()
+    {
+        var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+        if (!GetLastInputInfo(ref info)) return TimeSpan.Zero;
+        return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - info.dwTime));
+    }
+
+    /// <summary>Posts a key press to a window's message queue, without changing focus.</summary>
+    public static void PostKey(IntPtr hwnd, ushort vk, bool down)
+    {
+        var scan = MapVirtualKey(vk, 0);
+        long lParam = 1 | (scan << 16);
+        if (!down) lParam |= (1L << 30) | (1L << 31);
+        PostMessage(hwnd, down ? WM_KEYDOWN : WM_KEYUP, (IntPtr)vk, (IntPtr)lParam);
+    }
+
+    /// <summary>Presses a key through the normal input system (goes to the focused window).</summary>
+    public static void SendKey(ushort vk, bool down)
+    {
+        var input = new INPUT
+        {
+            type = 1, // keyboard
+            u = new InputUnion
+            {
+                ki = new KEYBDINPUT { wVk = vk, wScan = (ushort)MapVirtualKey(vk, 0), dwFlags = down ? 0u : 0x0002u }
+            }
+        };
+        SendInput(1, new[] { input }, Marshal.SizeOf<INPUT>());
+    }
+
+    /// <summary>Brings a window to the front (tapping Alt first, which Windows requires from a background app).</summary>
+    public static void ForceForeground(IntPtr hwnd)
+    {
+        const byte VK_MENU = 0x12;
+        keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
+        keybd_event(VK_MENU, 0, 0x0002, UIntPtr.Zero);
+        SetForegroundWindow(hwnd);
+    }
+
     /// <summary>The main Roblox game window of a process, or zero if it has none yet.</summary>
     public static IntPtr FindMainWindow(int pid)
     {
