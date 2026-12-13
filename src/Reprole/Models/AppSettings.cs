@@ -117,6 +117,12 @@ public sealed class AppSettings
 
     /// <summary>The user's own Roblox graphics settings, put back for accounts that aren't alts.</summary>
     public Dictionary<string, string>? NormalGraphics { get; set; }
+
+    /// <summary>The graphics values Reprole last wrote (null when the file has the user's own).</summary>
+    public Dictionary<string, string>? LastWrittenGraphics { get; set; }
+
+    /// <summary>The main account that "follow main" accounts follow (0 = none).</summary>
+    public long MainAccountId { get; set; }
 }
 
 public sealed class RecentPlace

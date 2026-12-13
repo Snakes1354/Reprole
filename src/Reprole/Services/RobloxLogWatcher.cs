@@ -40,6 +40,10 @@ public sealed partial class RobloxLogWatcher
     /// <summary>The place a client last joined, from its log (0 if unknown).</summary>
     public long GetPlaceId(int pid) => _watches.TryGetValue(pid, out var w) ? w.PlaceId : 0;
 
+    /// <summary>The server (JobId) this client is in right now, from its log; null if it isn't in one.</summary>
+    public string? GetJobId(int pid) =>
+        _watches.TryGetValue(pid, out var w) && w.PlaceId > 0 && !w.Leaving && w.DisconnectedAt == null ? w.JobId : null;
+
     [GeneratedRegex(@"! Joining game '([0-9a-fA-F\-]+)' place (\d+)")]
     private static partial Regex JoinRegex();
 

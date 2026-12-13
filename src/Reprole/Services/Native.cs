@@ -142,6 +142,10 @@ internal static class Native
 
     public static void SetTitle(IntPtr hwnd, string title) => SetWindowText(hwnd, title);
 
+    /// <summary>Keeps a window above all others (or stops doing so).</summary>
+    public static void SetTopmost(IntPtr hwnd, bool topmost) =>
+        SetWindowPos(hwnd, new IntPtr(topmost ? -1 : -2), 0, 0, 0, 0, 0x0002 | 0x0001 | SWP_NOACTIVATE); // NOMOVE | NOSIZE
+
     public static void MoveWindow(IntPtr hwnd, int x, int y, int width, int height)
     {
         ShowWindow(hwnd, SW_RESTORE);

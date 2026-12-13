@@ -156,6 +156,8 @@
                             ToolTip="Nickname, note and colour tag"/>
                     <Button x:Name="VerifyButton" Content="↻  Check login" Click="OnVerifyClick"/>
                     <Button x:Name="RemoveButton" Content="✕  Remove" Click="OnRemoveClick"/>
+                    <Button Content="🧹  Clean up…" Click="OnCleanUpClick"
+                            ToolTip="Remove accounts whose login has expired or that are banned"/>
                     <TextBlock Text="WINDOWS" Style="{StaticResource SectionLabel}"/>
                     <Button Content="▦  Arrange in grid" Click="OnArrangeGridClick"
                             ToolTip="Tile every Roblox window to fill your screen"/>
@@ -211,11 +213,22 @@
                         <ContextMenu>
                             <MenuItem Header="Launch" Click="OnLaunchClick" FontWeight="SemiBold"/>
                             <MenuItem Header="Join the game below" Click="OnJoinClick"/>
+                            <MenuItem Header="Rejoin same server" Click="OnRejoinClick"
+                                      ToolTip="Leave and come straight back into the exact server this account is in"/>
+                            <MenuItem Header="Server hop" Click="OnServerHopClick"
+                                      ToolTip="Move the selected accounts together to a different server of the same game"/>
+                            <MenuItem x:Name="MainMenuItem" Header="Main account" IsCheckable="True" Click="OnMainAccountClick"
+                                      ToolTip="Accounts set to 'Follow main account' join whatever server this account joins"/>
+                            <MenuItem x:Name="FollowMenuItem" Header="Follow main account" IsCheckable="True" Click="OnFollowMainClick"/>
                             <Separator/>
                             <MenuItem Header="Edit details…" Click="OnEditClick"/>
                             <MenuItem x:Name="GroupsMenu" Header="Groups"/>
                             <MenuItem x:Name="LowGfxMenuItem" Header="Low graphics (alt)" IsCheckable="True" Click="OnLowGraphicsClick"
                                       ToolTip="Launch with Roblox's lowest graphics settings to cut lag. Your other accounts keep your normal settings."/>
+                            <MenuItem x:Name="FpsMenu" Header="Frame rate cap"
+                                      ToolTip="The frame rate this account launches with, like 144 or 240 FPS for your main. Low-graphics alts use the alt cap from Settings."/>
+                            <MenuItem x:Name="PinMenuItem" Header="Pin window on top" IsCheckable="True" Click="OnPinClick"
+                                      ToolTip="Keep this account's Roblox window above all other windows"/>
                             <MenuItem Header="Log in again…" Click="OnReloginClick"/>
                             <MenuItem Header="Sign out everywhere else…" Click="OnSignOutOthersClick"
                                       ToolTip="If someone else has this login, make their copy stop working"/>
@@ -232,7 +245,7 @@
                     </ListView.ContextMenu>
                     <ListView.View>
                         <GridView>
-                            <GridViewColumn Header="Name" Width="230">
+                            <GridViewColumn Header="Name" Width="270">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
@@ -257,7 +270,7 @@
                                                 <Image Source="{Binding AvatarUrl, TargetNullValue={x:Null}}"
                                                        Stretch="UniformToFill"/>
                                             </Border>
-                                            <StackPanel VerticalAlignment="Center" MaxWidth="160">
+                                            <StackPanel VerticalAlignment="Center" MaxWidth="200">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="{Binding Label}" FontWeight="SemiBold"
                                                                TextTrimming="CharacterEllipsis" MaxWidth="110"/>
@@ -271,6 +284,22 @@
                                                             Visibility="{Binding LowGraphics, Converter={StaticResource BoolToVisibility}}">
                                                         <TextBlock Text="LOW" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
+                                                    <Border Background="#7C3AED" CornerRadius="3" Padding="5,0" Margin="6,0,0,0"
+                                                            VerticalAlignment="Center" ToolTip="Launches with this frame rate cap"
+                                                            Visibility="{Binding HasFpsCap, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="{Binding FpsCapText}" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                    </Border>
+                                                    <Border Background="#2563EB" CornerRadius="3" Padding="5,0" Margin="6,0,0,0"
+                                                            VerticalAlignment="Center" ToolTip="Main account: followers join its server"
+                                                            Visibility="{Binding IsMain, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="MAIN" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                    </Border>
+                                                    <TextBlock Text="⇢" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="#2563EB"
+                                                               FontWeight="Bold" ToolTip="Follows your main account into its server"
+                                                               Visibility="{Binding FollowMain, Converter={StaticResource BoolToVisibility}}"/>
+                                                    <TextBlock Text="📌" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="11"
+                                                               ToolTip="Window pinned on top"
+                                                               Visibility="{Binding PinOnTop, Converter={StaticResource BoolToVisibility}}"/>
                                                 </StackPanel>
                                                 <TextBlock Text="{Binding Note}" FontSize="11" Foreground="{DynamicResource Muted}"
                                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding Note}"

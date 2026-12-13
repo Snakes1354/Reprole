@@ -12,6 +12,7 @@ public partial class AccountPickerWindow : Window
     {
         private bool _isChecked;
         public required Account Account { get; init; }
+        public string Detail { get; init; } = "";
 
         public bool IsChecked
         {
@@ -27,11 +28,18 @@ public partial class AccountPickerWindow : Window
 
     public List<Account> Picked => _items.Where(i => i.IsChecked).Select(i => i.Account).ToList();
 
-    public AccountPickerWindow(IEnumerable<Account> accounts, ICollection<long> preselected, string gameName)
+    public AccountPickerWindow(IEnumerable<Account> accounts, ICollection<long> preselected, string gameName,
+        string? header = null, string? okText = null, Func<Account, string>? describe = null)
     {
         InitializeComponent();
-        Header.Text = $"Which accounts should join {gameName}?";
-        _items = accounts.Select(a => new Item { Account = a, IsChecked = preselected.Contains(a.UserId) }).ToList();
+        Header.Text = header ?? $"Which accounts should join {gameName}?";
+        if (okText != null) OkButton.Content = okText;
+        _items = accounts.Select(a => new Item
+        {
+            Account = a,
+            IsChecked = preselected.Contains(a.UserId),
+            Detail = describe != null ? $"  ({describe(a)})" : "",
+        }).ToList();
         List.ItemsSource = _items;
     }
 

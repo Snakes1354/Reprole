@@ -10,6 +10,8 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Join a user and friends online:** see which friends of your accounts are playing, and join them or anyone by username.
 - **Account groups:** save sets of accounts (like "Farm alts") and launch a whole group in one go.
 - **Low graphics for alts:** chosen accounts launch with Roblox's lowest graphics, so they lag your PC less.
+- **Server hop, rejoin and follow main:** move accounts to a different server, rejoin the exact same one, or have alts follow your main wherever it goes.
+- **Per-account frame rate and pin on top:** give your main 144 or 240 FPS while alts stay low, and keep a window above the rest.
 - **Avatars and Robux:** see each account's avatar and Robux balance. Logins are checked when Reprole starts.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
@@ -76,6 +78,17 @@ Click **👥 Friends / join a user**:
 You can also type `@username`, or paste a profile link like `roblox.com/users/123/profile`, into the Game box.
 Joining someone only works if their Roblox privacy settings let your accounts join them. For most people that means your accounts need to be their friends.
 
+### Rejoin, server hop and following your main
+
+Right-click accounts that are in a game:
+
+- **Rejoin same server:** closes the client and joins the exact same server again (handy if it's glitched or lagging).
+- **Server hop:** moves the selected accounts together to a different public server of the same game, with room for all of them. Hop again for another one.
+- **Main account / Follow main account:** right-click your main and tick **Main account** (it gets a **MAIN** badge). Then tick **Follow main account** on your alts (they get a **⇢**).
+  Every 10 seconds Reprole checks where your main is. When it moves to a new server (even if you joined from the website or your phone), the followers are moved into that server, and followers that aren't open are launched.
+
+Reprole knows an account's server from its client's log, or from Roblox's online status.
+
 ### Account groups
 
 Select accounts, right-click, and choose **Groups → New group with selected…**. Use the same menu to add accounts to, or remove them from, existing groups.
@@ -84,6 +97,8 @@ Pick a group in the drop-down next to the search box. That shows only that group
 ### Low graphics for alts
 
 Right-click accounts and tick **Low graphics (alt)**. They get a **LOW** badge and launch with Roblox's lowest graphics quality, plus a frame rate cap (30 FPS by default; change it in **Settings → Low graphics for alts**).
+
+**Frame rate cap:** right-click accounts → **Frame rate cap** to launch them at 60, 120, 144 or 240 FPS (for example your main), shown as a purple badge. Low-graphics alts use the alt cap from Settings instead.
 
 Roblox keeps one graphics settings file for all clients, so Reprole sets low graphics just before an alt starts. Then it puts your own settings back, so your main account looks normal. When you launch a mix, your normal accounts open first and the alts after them. If you change graphics inside an alt's Roblox window, that alt keeps the change until it closes.
 
@@ -102,6 +117,7 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 
 | Button | What it does |
 | --- | --- |
+| **🧹 Clean up…** | Finds accounts whose login has expired or that are banned and removes the ones you tick |
 | Add via cookie | Adds an account from a pasted `.ROBLOSECURITY` cookie. |
 | Import cookies from file | Adds many accounts at once from a text file with one cookie per line (`user:pass:cookie` lines work too). |
 | Edit details | Sets an account's nickname, note and colour tag. Notes are shown under the name and are searchable. |
@@ -192,6 +208,10 @@ When Reprole closes, every client goes back to normal settings and any muted cli
 
 For even less lag, in each background client open Roblox's in-game **Settings** and lower
 **Graphics Quality** and **Maximum Frame Rate**.
+
+### Pin on top
+
+Right-click an account → **Pin window on top** keeps its Roblox window above every other window (📌). Pinned windows are never auto-minimized.
 
 ### Updates
 

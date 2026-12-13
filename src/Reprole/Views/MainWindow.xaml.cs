@@ -40,6 +40,11 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(30) };
     private bool _updateErrorLogged;
     private bool _accountsLoaded;
+    private readonly DispatcherTimer _followTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+    private bool _following;
+    private string? _pendingMainJob;
+    private string? _lastFollowedJob;
+    private readonly Dictionary<int, bool> _pinned = new();
     private bool _locked;
     private DateTime _lastUserInput = DateTime.Now;
     private readonly SemaphoreSlim _unlockGate = new(1, 1);
@@ -133,6 +138,10 @@ public partial class MainWindow : Window
             SetStatus($"Updated to Reprole {v}. Your Roblox clients kept running.");
         }
 
+        UpdateMainBadges();
+        _followTimer.Tick += async (_, _) => await FollowMainAsync();
+        _followTimer.Start();
+
         if (App.StartLocked) _ = Dispatcher.BeginInvoke(LockNow);
         else _ = Dispatcher.BeginInvoke(OfferMasterPasswordOnce);
 
@@ -150,6 +159,7 @@ public partial class MainWindow : Window
         _monitorTimer.Stop();
         _presenceTimer.Stop();
         _updateTimer.Stop();
+        _followTimer.Stop();
         AccruePlaytime();
         Storage.SaveClients(_tracker.Snapshot());
         Save();
@@ -170,6 +180,11 @@ public partial class MainWindow : Window
             _monitorTicks++;
 
             if (_monitorTicks % 5 == 0) CheckAutoLock();
+            if (_monitorTicks % 3 == 0)
+            {
+                try { ApplyPins(); }
+                catch (Exception) { /* keep monitoring */ }
+            }
 
             // Remove Roblox's one-window lock from running clients: often just after a launch or a
             // change in clients, otherwise every 30 seconds.
@@ -280,6 +295,7 @@ public partial class MainWindow : Window
         foreach (var p in processes)
         {
             if (p.Id == active) continue;
+            if (_tracker.Clients.Any(c => c.Pid == p.Id && c.Account.PinOnTop)) continue; // pinned windows stay up
             var hwnd = Native.FindMainWindow(p.Id);
             if (hwnd != IntPtr.Zero && !Native.IsIconic(hwnd))
                 Native.ShowWindowCmd(hwnd, Native.SW_SHOWMINNOACTIVE);
@@ -373,7 +389,7 @@ public partial class MainWindow : Window
 
         var crashed = !client.CloseRequested && exitCode != 0;
         account.Status = crashed ? "Crashed" : "Closed";
-        if (account.LowGraphics) _ = RestoreGraphicsLaterAsync();
+        if (!GraphicsProfile.For(account, _settings).IsNormal) _ = RestoreGraphicsLaterAsync();
 
         // A client that quietly closes right after another one was launched means Roblox's
         // single-instance check still won.
@@ -1302,12 +1318,17 @@ public partial class MainWindow : Window
     /// <summary>Launches the accounts one after another. Returns how many failed.</summary>
     private async Task<int> LaunchCoreAsync(List<Account> accounts, JoinTarget? target)
     {
-        // Low graphics: launch normal accounts first, then the alts, so the shared Roblox settings
-        // file only has to change once.
-        var useGraphics = accounts.Any(a => a.LowGraphics) || _settings.NormalGraphics != null;
-        if (accounts.Any(a => a.LowGraphics) && accounts.Any(a => !a.LowGraphics))
-            accounts = accounts.OrderBy(a => a.LowGraphics).ToList();
-        bool? previousLow = null;
+        // Per-account graphics (low graphics, frame rate caps): launch accounts with the same
+        // settings together, normal ones first, so the shared Roblox settings file changes as
+        // few times as possible.
+        var profiles = accounts.ToDictionary(a => a, a => GraphicsProfile.For(a, _settings));
+        UpdateReproleCaps();
+        var useGraphics = profiles.Values.Any(p => !p.IsNormal) || _settings.LastWrittenGraphics != null;
+        if (profiles.Values.Distinct().Count() > 1)
+            accounts = accounts.OrderBy(a => profiles[a].IsNormal ? 0 : 1)
+                .ThenBy(a => profiles[a].Low).ThenBy(a => profiles[a].FpsCap).ToList();
+        GraphicsProfile? previous = null;
+        var changedGraphics = false;
         var failed = 0;
 
         for (var i = 0; i < accounts.Count; i++)
@@ -1320,14 +1341,16 @@ public partial class MainWindow : Window
                 if (useGraphics)
                 {
                     // Give the previous client time to read its graphics settings before they change.
-                    if (previousLow != null && previousLow != account.LowGraphics)
+                    var profile = profiles[account];
+                    if (previous != null && previous != profile)
                     {
                         var wait = 8 - Math.Max(1, _settings.LaunchDelaySeconds);
                         if (wait > 0) await Task.Delay(TimeSpan.FromSeconds(wait));
                     }
-                    var error = RobloxGraphics.Prepare(account.LowGraphics, _settings);
-                    if (error != null && account.LowGraphics) ActivityLog.Add(ActivityType.Error, error, account);
-                    previousLow = account.LowGraphics;
+                    var error = RobloxGraphics.Prepare(profile, _settings);
+                    if (error != null && !profile.IsNormal) ActivityLog.Add(ActivityType.Error, error, account);
+                    previous = profile;
+                    changedGraphics |= !profile.IsNormal;
                 }
 
                 // Make sure the clients already open won't be closed by this one.
@@ -1340,8 +1363,8 @@ public partial class MainWindow : Window
                 account.LastLaunched = DateTime.Now;
                 account.Status = target == null ? "Launched" : "Joined game";
                 ActivityLog.Add(ActivityType.Launch,
-                    target == null ? "Launched Roblox." : $"Launched into {target.Describe()}." +
-                        (account.LowGraphics ? " (low graphics)" : ""),
+                    (target == null ? "Launched Roblox." : $"Launched into {target.Describe()}.") +
+                        (profiles[account].IsNormal ? "" : $" ({profiles[account]})"),
                     account);
             }
             catch (Exception ex)
@@ -1361,7 +1384,7 @@ public partial class MainWindow : Window
 
         Save();
         _ = RefreshPresenceSoonAsync();
-        if (previousLow == true) _ = RestoreGraphicsLaterAsync();
+        if (changedGraphics) _ = RestoreGraphicsLaterAsync();
         return failed;
     }
 
@@ -1491,8 +1514,12 @@ public partial class MainWindow : Window
     }
 
     /// <summary>After alts have started (or closed), put the user's own graphics settings back.</summary>
+    private void UpdateReproleCaps() =>
+        RobloxGraphics.ReproleCaps = _accounts.Select(a => a.FpsCap).Append(_settings.AltFpsCap).Where(c => c > 0).ToHashSet();
+
     private async Task RestoreGraphicsLaterAsync()
     {
+        UpdateReproleCaps();
         await Task.Delay(TimeSpan.FromSeconds(20));
         if (_busy || _closing) return; // the next launch sets what it needs
         RobloxGraphics.RestoreNormal(_settings);
@@ -2113,6 +2140,27 @@ public partial class MainWindow : Window
     {
         var selected = SelectedAccounts();
         LowGfxMenuItem.IsChecked = selected.Count > 0 && selected.All(a => a.LowGraphics);
+        PinMenuItem.IsChecked = selected.Count > 0 && selected.All(a => a.PinOnTop);
+        MainMenuItem.IsChecked = selected.Count == 1 && selected[0].UserId == _settings.MainAccountId;
+        MainMenuItem.IsEnabled = selected.Count == 1;
+        var hasMain = _accounts.Any(a => a.UserId == _settings.MainAccountId);
+        FollowMenuItem.IsEnabled = hasMain && selected.Count > 0 && selected.All(a => a.UserId != _settings.MainAccountId);
+        FollowMenuItem.IsChecked = selected.Count > 0 && selected.All(a => a.FollowMain);
+        FollowMenuItem.ToolTip = hasMain ? "This account joins whatever server your main account joins" : "Set a main account first (right-click it → Main account)";
+
+        FpsMenu.Items.Clear();
+        foreach (var fps in new[] { 0, 60, 120, 144, 240 })
+        {
+            var item = new System.Windows.Controls.MenuItem
+            {
+                Header = fps == 0 ? "Don't change" : $"{fps} FPS",
+                IsCheckable = true,
+                IsChecked = selected.Count > 0 && selected.All(a => a.FpsCap == fps),
+            };
+            item.Click += (_, _) => SetFpsCap(fps);
+            FpsMenu.Items.Add(item);
+        }
+        FpsMenu.IsEnabled = selected.Count > 0;
 
         GroupsMenu.Items.Clear();
         var newGroup = new System.Windows.Controls.MenuItem { Header = "New group with selected…" };
@@ -2152,6 +2200,279 @@ public partial class MainWindow : Window
         _view.Refresh();
         UpdateUi();
         SetStatus(add ? $"Added {selected.Count} account(s) to \"{group}\"." : $"Removed {selected.Count} account(s) from \"{group}\".");
+    }
+
+    private void SetFpsCap(int fps)
+    {
+        var selected = SelectedAccounts();
+        foreach (var a in selected) a.FpsCap = fps;
+        Save();
+        var alts = selected.Count(a => a.LowGraphics);
+        SetStatus((fps == 0 ? $"{selected.Count} account(s) will launch with your own frame rate setting."
+                            : $"{selected.Count} account(s) will launch at up to {fps} FPS.") +
+                  (alts > 0 ? $" {alts} of them use low graphics, so the alt cap from Settings applies instead." : "") +
+                  " Open clients change next time they launch.");
+    }
+
+    private void OnPinClick(object sender, RoutedEventArgs e)
+    {
+        var selected = SelectedAccounts();
+        if (selected.Count == 0) return;
+        var on = !selected.All(a => a.PinOnTop);
+        foreach (var a in selected) a.PinOnTop = on;
+        Save();
+        ApplyPins();
+        SetStatus(on ? $"Pinned {selected.Count} account(s)' Roblox window on top." : $"Unpinned {selected.Count} account(s)' Roblox window.");
+    }
+
+    /// <summary>Keeps pinned accounts' windows on top (re-applied, since Roblox can reset it).</summary>
+    private void ApplyPins()
+    {
+        var alive = new HashSet<int>();
+        foreach (var c in _tracker.Clients)
+        {
+            alive.Add(c.Pid);
+            var want = c.Account.PinOnTop;
+            var had = _pinned.TryGetValue(c.Pid, out var h) && h;
+            if (!want && !had) continue;
+            var hwnd = Native.FindMainWindow(c.Pid);
+            if (hwnd == IntPtr.Zero) continue;
+            Native.SetTopmost(hwnd, want);
+            _pinned[c.Pid] = want;
+        }
+        foreach (var pid in _pinned.Keys.Where(p => !alive.Contains(p)).ToList()) _pinned.Remove(pid);
+    }
+
+    // ----- Main account and followers -----
+
+    private void UpdateMainBadges()
+    {
+        foreach (var a in _accounts) a.IsMain = a.UserId == _settings.MainAccountId && a.UserId != 0;
+    }
+
+    private void OnMainAccountClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectedAccounts() is not [var account]) return;
+        var on = _settings.MainAccountId != account.UserId;
+        _settings.MainAccountId = on ? account.UserId : 0;
+        if (on) account.FollowMain = false;
+        Storage.SaveSettings(_settings);
+        Save();
+        UpdateMainBadges();
+        _lastFollowedJob = _pendingMainJob = null;
+        SetStatus(on
+            ? $"{account.Label} is your main account. Right-click other accounts → Follow main account to have them join its server."
+            : $"{account.Label} is no longer your main account.");
+    }
+
+    private void OnFollowMainClick(object sender, RoutedEventArgs e)
+    {
+        var selected = SelectedAccounts().Where(a => a.UserId != _settings.MainAccountId).ToList();
+        if (selected.Count == 0) return;
+        var on = !selected.All(a => a.FollowMain);
+        foreach (var a in selected) a.FollowMain = on;
+        Save();
+        _lastFollowedJob = _pendingMainJob = null; // check again straight away
+        var main = _accounts.FirstOrDefault(a => a.UserId == _settings.MainAccountId);
+        SetStatus(on
+            ? $"{selected.Count} account(s) will join whatever server {main?.Label ?? "your main"} joins (checked every 10 seconds)."
+            : $"{selected.Count} account(s) no longer follow your main account.");
+    }
+
+    /// <summary>
+    /// Every 10 seconds: if the main account has moved to a new server, sends every "follow main"
+    /// account there (closing their old client first).
+    /// </summary>
+    private async Task FollowMainAsync()
+    {
+        if (_following || _busy || _locked || _closing) return;
+        var main = _accounts.FirstOrDefault(a => a.UserId == _settings.MainAccountId);
+        var followers = _accounts.Where(a => a.FollowMain && a != main && !a.IsBanned).ToList();
+        if (main == null || followers.Count == 0) return;
+
+        _following = true;
+        try
+        {
+            var server = await GetServerAsync(main);
+            if (server == null) { _pendingMainJob = null; return; }
+            if (server.Value.JobId == _lastFollowedJob) return;
+
+            // Wait for it to stay in the same server for one more check (it may be teleporting).
+            if (_pendingMainJob != server.Value.JobId) { _pendingMainJob = server.Value.JobId; return; }
+            _lastFollowedJob = server.Value.JobId;
+
+            var toMove = new List<Account>();
+            foreach (var f in followers)
+                if ((await GetServerAsync(f))?.JobId != server.Value.JobId) toMove.Add(f);
+            if (toMove.Count == 0 || _busy) return;
+
+            ActivityLog.Add(ActivityType.Info, $"Following {main.Label}: sending {toMove.Count} account(s) to its server in place {server.Value.PlaceId}.");
+            SetStatus($"Following {main.Label} into its new server…");
+            await CloseClientsAndWaitAsync(toMove);
+            await LaunchAsync(toMove, new JoinTarget { PlaceId = server.Value.PlaceId, JobId = server.Value.JobId }, interactive: false);
+        }
+        catch (Exception) { /* try again next time */ }
+        finally
+        {
+            _following = false;
+        }
+    }
+
+    // ----- Rejoin and server hop -----
+
+    /// <summary>
+    /// Which server an account is in: from its client's log when Reprole is tracking it, otherwise
+    /// from Roblox's online status (seen with the account's own login). Null if it isn't in a game.
+    /// </summary>
+    private async Task<(long PlaceId, string JobId)?> GetServerAsync(Account account)
+    {
+        if (_tracker.FindByAccount(account) is { } client &&
+            _logs.GetJobId(client.Pid) is { } job && _logs.GetPlaceId(client.Pid) is > 0 and var place)
+            return (place, job);
+        try
+        {
+            var p = (await RobloxApi.GetPresencesAsync(new[] { account.UserId }, account.Cookie)).GetValueOrDefault(account.UserId);
+            if (p is { CanJoinServer: true }) return (p.PlaceId, p.GameId!);
+        }
+        catch (Exception) { }
+        return null;
+    }
+
+    /// <summary>Closes these accounts' Roblox windows (without auto-relaunch) and waits for them to exit.</summary>
+    private async Task CloseClientsAndWaitAsync(IEnumerable<Account> accounts)
+    {
+        var clients = accounts.Select(a => _tracker.FindByAccount(a)).OfType<TrackedClient>().ToList();
+        if (clients.Count == 0) return;
+        foreach (var c in clients) ClientTracker.Close(c);
+        var pids = clients.Select(c => c.Pid).ToHashSet();
+        for (var i = 0; i < 30 && RunningClientIds().Overlaps(pids); i++) await Task.Delay(500);
+        await Task.Delay(1500); // let Roblox notice the old session has ended
+    }
+
+    private async void OnRejoinClick(object sender, RoutedEventArgs e)
+    {
+        var selected = SelectedAccounts();
+        if (selected.Count == 0 || _busy) return;
+        SetStatus("Finding which server each account is in…");
+
+        var plan = new List<(Account Account, (long PlaceId, string JobId) Server)>();
+        var notInGame = new List<string>();
+        foreach (var a in selected)
+        {
+            if (await GetServerAsync(a) is { } server) plan.Add((a, server));
+            else notInGame.Add(a.Label);
+        }
+        if (plan.Count == 0)
+        {
+            MessageBox.Show(this, "None of the selected accounts is in a game that Reprole can see.", "Rejoin");
+            SetStatus("Ready");
+            return;
+        }
+        if (notInGame.Count > 0) SetStatus($"Not in a game (skipped): {string.Join(", ", notInGame)}");
+
+        await CloseClientsAndWaitAsync(plan.Select(p => p.Account));
+        foreach (var group in plan.GroupBy(p => p.Server))
+        {
+            ActivityLog.Add(ActivityType.Info, $"Rejoining server {group.Key.JobId} in place {group.Key.PlaceId}.", group.First().Account);
+            await LaunchAsync(group.Select(p => p.Account).ToList(),
+                new JoinTarget { PlaceId = group.Key.PlaceId, JobId = group.Key.JobId });
+        }
+    }
+
+    private async void OnServerHopClick(object sender, RoutedEventArgs e)
+    {
+        var selected = SelectedAccounts();
+        if (selected.Count == 0 || _busy) return;
+        SetStatus("Finding a different server…");
+
+        var current = new List<(long PlaceId, string JobId)>();
+        foreach (var a in selected)
+            if (await GetServerAsync(a) is { } server) current.Add(server);
+        if (current.Count == 0)
+        {
+            MessageBox.Show(this, "None of the selected accounts is in a game that Reprole can see, so there's nothing to hop from.\n\n" +
+                                  "Use ☷ Servers to pick a server instead.", "Server hop");
+            SetStatus("Ready");
+            return;
+        }
+
+        // The game most of them are in; a server none of them is in, with room for all of them.
+        var placeId = current.GroupBy(c => c.PlaceId).OrderByDescending(g => g.Count()).First().Key;
+        var avoid = current.Select(c => c.JobId).ToHashSet();
+        ServerInfo? next = null;
+        try
+        {
+            string? cursor = null;
+            var candidates = new List<ServerInfo>();
+            for (var page = 0; page < 3 && candidates.Count < 10; page++)
+            {
+                var (servers, more) = await RobloxApi.GetServersAsync(placeId, selected[0].Cookie, cursor);
+                candidates.AddRange(servers.Where(s => !avoid.Contains(s.JobId) && s.FreeSlots >= selected.Count));
+                if (more == null) break;
+                cursor = more;
+            }
+            // Pick one of the lowest-ping ones at random, so hopping again gives a different server.
+            next = candidates.OrderBy(s => s.Ping ?? double.MaxValue).Take(8)
+                .OrderBy(_ => Random.Shared.Next()).FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Server hop", MessageBoxButton.OK, MessageBoxImage.Warning);
+            SetStatus("Ready");
+            return;
+        }
+
+        if (next == null)
+        {
+            MessageBox.Show(this, $"Couldn't find another public server with room for {selected.Count} account(s).", "Server hop");
+            SetStatus("Ready");
+            return;
+        }
+
+        ActivityLog.Add(ActivityType.Info, $"Server hop: moving {selected.Count} account(s) to server {next.ShortId} ({next.PlayersText} players, {next.PingText}).");
+        await CloseClientsAndWaitAsync(selected);
+        await LaunchAsync(selected, new JoinTarget { PlaceId = placeId, JobId = next.JobId });
+    }
+
+    // ----- Clean-up -----
+
+    private async void OnCleanUpClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _accounts.Count == 0) return;
+        var check = MessageBox.Show(this,
+            "Check every account's login and ban status first? This finds accounts whose login has expired or that are banned.\n\n" +
+            "Yes: check now (takes a moment)\nNo: use what Reprole already knows",
+            "Clean up accounts", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (check == MessageBoxResult.Cancel) return;
+        if (check == MessageBoxResult.Yes)
+        {
+            SetBusy(true);
+            try { await RefreshDetailsAsync(_accounts.ToList(), checkLogins: true); }
+            finally { SetBusy(false); }
+        }
+
+        var candidates = _accounts.Where(a => a.Status == "Login expired" || a.IsBanned).ToList();
+        if (candidates.Count == 0)
+        {
+            MessageBox.Show(this, "Every account is logged in and none is banned. Nothing to clean up.", "Clean up accounts",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var picker = new AccountPickerWindow(candidates, candidates.Select(a => a.UserId).ToList(), "",
+            header: $"{candidates.Count} account(s) have an expired login or are banned. Tick the ones to remove from Reprole " +
+                    "(this doesn't delete the Roblox accounts):",
+            okText: "Remove", describe: a => a.IsBanned ? "banned" : "login expired") { Owner = this, Title = "Clean up accounts" };
+        if (picker.ShowDialog() != true) return;
+
+        foreach (var a in picker.Picked)
+        {
+            _accounts.Remove(a);
+            ActivityLog.Add(ActivityType.Info, $"Account removed in clean-up ({(a.IsBanned ? "banned" : "login expired")}).", a);
+        }
+        Save();
+        RefreshGroupFilter();
+        SetStatus($"Removed {picker.Picked.Count} account(s).");
     }
 
     private void OnLowGraphicsClick(object sender, RoutedEventArgs e)
