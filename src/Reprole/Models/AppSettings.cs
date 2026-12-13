@@ -141,6 +141,9 @@ public sealed class AppSettings
 
     /// <summary>The main account that "follow main" accounts follow (0 = none).</summary>
     public long MainAccountId { get; set; }
+
+    /// <summary>The version that ran last time, to show what's new after an update.</summary>
+    public string LastRunVersion { get; set; } = "";
 }
 
 public sealed class RecentPlace

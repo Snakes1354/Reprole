@@ -1,0 +1,57 @@
+namespace Reprole.Services;
+
+/// <summary>What changed in each version, shown in the What's new window.</summary>
+public static class Changelog
+{
+    public sealed record Release(Version Version, string[] Changes);
+
+    /// <summary>Newest first. Add an entry here for every release.</summary>
+    public static readonly Release[] Releases =
+    {
+        new(new Version(1, 15, 0), new[]
+        {
+            "What's new: this window, shown after each automatic update (also in Settings → Updates).",
+            "⟳ Restart all clients: closes every Roblox client and rejoins each one into the game it was in.",
+            "Roblox outage warning: when a client crashes or disconnects, Reprole checks whether Roblox (or your internet) is down. If it is, auto-relaunch waits and carries on by itself once it's back.",
+            "Automatic backups: a copy of your saved accounts is kept every day (last 7 days, still encrypted). Restore one in Settings → Backup.",
+        }),
+        new(new Version(1, 14, 0), new[]
+        {
+            "■ Stop launching: cancel the accounts still waiting in a multi-launch.",
+            "Stuck joining fix: a client that hasn't joined a server after 3 minutes is closed and tried again.",
+            "Edit several accounts at once: same note, colour or launch order.",
+            "Launch order numbers: numbered accounts always open first, in number order.",
+        }),
+        new(new Version(1, 13, 0), new[]
+        {
+            "♻ Recently removed: removed accounts can be restored for 30 days.",
+            "Frozen client fix: a client that's Not responding for 1 minute is closed and relaunched.",
+            "Avatars are saved on your PC so they show instantly, and hovering shows a bigger picture.",
+        }),
+        new(new Version(1, 12, 0), new[]
+        {
+            "Join server of: send accounts into the exact server another of your accounts is in.",
+            "🔑 Re-login expired: log in again to every expired account, one after another.",
+            "🤝 Friend my accounts: makes your accounts friends with each other.",
+        }),
+        new(new Version(1, 11, 0), new[]
+        {
+            "Server column: see which server each account is in; accounts in the same server share a colour.",
+            "Regular login and ban checks, with a warning banner.",
+        }),
+        new(new Version(1, 10, 0), new[]
+        {
+            "Server hop, rejoin same server, and follow my main.",
+            "Pin a Roblox window on top, and set a frame rate cap per account.",
+            "🧹 Clean up: remove expired and banned accounts in one go.",
+        }),
+        new(new Version(1, 9, 0), new[]
+        {
+            "Master password, lock, and sign out everywhere else.",
+        }),
+    };
+
+    /// <summary>Releases newer than <paramref name="since"/> up to the running version (just the running one if null).</summary>
+    public static List<Release> Since(Version? since, Version current) =>
+        Releases.Where(r => r.Version <= current && (since == null ? r.Version == current : r.Version > since)).ToList();
+}

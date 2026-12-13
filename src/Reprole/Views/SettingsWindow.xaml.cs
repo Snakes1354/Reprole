@@ -16,6 +16,9 @@ public partial class SettingsWindow : Window
     /// <summary>Accounts added or updated by an import.</summary>
     public List<Account> Imported { get; } = new();
 
+    /// <summary>An automatic backup to restore once this window closes (the main window restarts Reprole).</summary>
+    public Storage.AutoBackup? RestoreBackup { get; private set; }
+
     public SettingsWindow(AppSettings settings, ObservableCollection<Account> accounts)
     {
         InitializeComponent();
@@ -256,6 +259,24 @@ public partial class SettingsWindow : Window
         MessageBox.Show(this, $"Added {added} account(s) and updated {updated}.", "Import backup",
             MessageBoxButton.OK, MessageBoxImage.Information);
     }
+
+    private void OnRestoreBackupClick(object sender, RoutedEventArgs e)
+    {
+        var backups = Storage.ListBackups();
+        if (backups.Count == 0)
+        {
+            MessageBox.Show(this, "There are no automatic backups yet. Reprole makes one each day it runs.",
+                "Restore backup", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var picker = new RestoreBackupWindow(backups) { Owner = this };
+        if (picker.ShowDialog() != true || picker.Picked == null) return;
+        RestoreBackup = picker.Picked;
+        Close();
+    }
+
+    private void OnWhatsNewClick(object sender, RoutedEventArgs e) =>
+        new WhatsNewWindow(Changelog.Releases, "What's new in Reprole") { Owner = this }.ShowDialog();
 
     private void OnOpenFolderClick(object sender, RoutedEventArgs e)
     {

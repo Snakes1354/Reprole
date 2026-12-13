@@ -28,7 +28,9 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Dark mode**, an **activity log**, and **Discord notifications** for crashes, disconnects and expired logins.
 - **Online status:** see whether each account is offline, online, or in a game, and which one.
 - **Backups:** export your accounts to a password-protected file to move them to another PC.
-- **Auto-update:** new versions download and install themselves, and your Roblox clients stay open.
+- **Auto-update:** new versions download and install themselves, and your Roblox clients stay open. A **What's new** window shows what changed.
+- **Automatic backups:** a copy of your saved accounts every day for the last 7 days, to undo mistakes.
+- **Restart all and outage warning:** restart every client in one click, and auto-relaunch waits while Roblox is down.
 
 ## Download
 
@@ -147,6 +149,7 @@ Double-clicking an account whose login has expired offers to log in again. The u
 
 - **Window names:** every Roblox window launched from Reprole is titled with its account name (for example `MainAlt - Roblox`),
   so you can tell them apart in the taskbar and with Alt+Tab.
+- **⟳ Restart all clients** closes every Roblox client opened from Reprole and opens each one again in the game it was in (the same game, not necessarily the same server). Handy when clients get laggy after hours of play.
 - **Arrange in grid** tiles all Roblox windows to fill your screen. **Arrange small** makes each one 640×400 and tiles them from the top-left.
 - **Mute background clients:** while two or more clients are running, only the one you last clicked plays sound.
 - **Auto-relaunch:** if a client crashes, Reprole reopens it for the same account in the same game after 5 seconds.
@@ -158,6 +161,8 @@ Double-clicking an account whose login has expired offers to log in again. The u
 - **Frozen clients:** if a Roblox window shows "Not responding" for 1 minute, Reprole closes it and joins the same game again.
   Choose the time (30 seconds to 5 minutes) or turn it off in **Settings → Roblox windows**. Short freezes while a big game loads don't count.
 - Each account is relaunched at most 3 times every 10 minutes, so a broken game can't loop forever.
+- **Roblox outages:** before relaunching, Reprole checks that Roblox's servers are answering. If Roblox (or your internet) is down, a yellow banner says so,
+  and the relaunches wait. Reprole checks again every minute and relaunches them by itself once it's back. It only checks whether Roblox's servers answer, so an outage of just the game servers can still go unnoticed.
 - Right-click an account and choose **Close this account's client** to close just that one.
 
 Each option can be turned off in **Settings**. These work for clients launched from Reprole. If you close and reopen Reprole,
@@ -251,6 +256,8 @@ To be asked first instead, turn off **Settings → Install updates automatically
 
 If the update can't be installed (for example, Reprole.exe is in a folder like Program Files that Windows won't let it change), the banner offers **Download manually**.
 
+After an update, a **What's new** window lists what changed. You can open it again from **Settings → Updates → What's new**.
+
 Versions before 1.7.0 can't update themselves, so download 1.7.0 once by hand. After that, updates install on their own.
 
 ### Moving to another PC
@@ -258,6 +265,13 @@ Versions before 1.7.0 can't update themselves, so download 1.7.0 once by hand. A
 Saved accounts can only be opened on the PC that saved them. To move them, open **Settings → Export backup**,
 choose a password, and copy the `.reprole` file to the other PC. There, open **Settings → Import backup**.
 The backup is encrypted with AES-256, and only that password opens it.
+
+### Automatic backups
+
+Every day it runs, Reprole keeps a copy of your saved accounts in `%APPDATA%\Reprole\Backups` (the last 7 days).
+To go back to one, open **Settings → Backup → Restore automatic backup…** and pick a day. Reprole restarts with your accounts as they were then;
+your Roblox clients keep running. Your accounts from just before the restore are kept as a backup too, so you can undo it.
+These copies only open on this PC and are encrypted exactly like your saved accounts, with your master password too if you set one.
 
 ## How it works
 
@@ -300,6 +314,7 @@ A `.ROBLOSECURITY` cookie gives full access to an account, though, so Reprole pr
 - **Login window:** the built-in Roblox login doesn't save or autofill passwords and only opens roblox.com pages. Its temporary browser data, including its copy of the login, is wiped right after you log in.
 - **Pasting cookies:** **Add via cookie** hides what you paste and clears it from the clipboard. After **Import cookies from file**, Reprole offers to wipe and delete that file, since it has your logins in plain text.
 - **Backups** are encrypted with AES-256-GCM and your backup password (600,000 PBKDF2 rounds).
+- **Automatic daily backups** are copies of your encrypted accounts file, so they're protected the same way. When you set a master password, older copies made without one are deleted.
 - **Removed accounts** stay in **♻ Recently removed** (encrypted like the others) for 30 days so you can undo a mistake, then they're erased. To erase one sooner, use **Delete forever** there.
 - Logs, Discord notifications and the activity log never contain logins.
 

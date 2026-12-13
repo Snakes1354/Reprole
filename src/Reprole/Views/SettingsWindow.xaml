@@ -178,8 +178,9 @@
                           IsEnabled="{Binding IsChecked, ElementName=UpdatesBox}"
                           ToolTip="Reprole downloads the new version, checks its SHA-256 fingerprint, and restarts. Your Roblox clients keep running."/>
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,16">
-                    <Button x:Name="CheckUpdateButton" Content="Check for updates now" Margin="0,0,10,0" Click="OnCheckUpdateClick"/>
-                    <TextBlock x:Name="UpdateResultText" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300"/>
+                    <Button x:Name="CheckUpdateButton" Content="Check for updates now" Margin="0,0,8,0" Click="OnCheckUpdateClick"/>
+                    <Button Content="What's new" Margin="0,0,10,0" Click="OnWhatsNewClick"/>
+                    <TextBlock x:Name="UpdateResultText" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="190"/>
                 </StackPanel>
 
                 <TextBlock Text="SECURITY" Style="{StaticResource Section}"/>
@@ -203,12 +204,13 @@
 
                 <TextBlock Text="BACKUP" Style="{StaticResource Section}"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
-                           Text="Saved accounts only open on this PC. Export a password-protected backup to move them to another PC, then import it there."/>
-                <StackPanel Orientation="Horizontal">
-                    <Button Content="Export backup…" Margin="0,0,8,0" Click="OnExportClick"/>
-                    <Button Content="Import backup…" Margin="0,0,8,0" Click="OnImportClick"/>
-                    <Button Content="Open data folder" Margin="0" Click="OnOpenFolderClick"/>
-                </StackPanel>
+                           Text="Saved accounts only open on this PC. Export a password-protected backup to move them to another PC, then import it there. Reprole also keeps an automatic copy every day (the last 7 days) that you can go back to."/>
+                <WrapPanel>
+                    <Button Content="Restore automatic backup…" Margin="0,0,8,8" Click="OnRestoreBackupClick"/>
+                    <Button Content="Export backup…" Margin="0,0,8,8" Click="OnExportClick"/>
+                    <Button Content="Import backup…" Margin="0,0,8,8" Click="OnImportClick"/>
+                    <Button Content="Open data folder" Margin="0,0,0,8" Click="OnOpenFolderClick"/>
+                </WrapPanel>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

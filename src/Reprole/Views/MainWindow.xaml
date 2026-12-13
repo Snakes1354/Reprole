@@ -44,6 +44,16 @@
             </DockPanel>
         </Border>
 
+        <Border x:Name="OutageBanner" DockPanel.Dock="Top" Background="#33F59E0B" BorderBrush="#F59E0B"
+                BorderThickness="0,0,0,1" Padding="18,8" Visibility="Collapsed">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Check again" Margin="8,0,0,0" Padding="10,4" Click="OnOutageCheckClick"/>
+                <Button DockPanel.Dock="Right" Content="Roblox status page" Margin="0" Padding="10,4" Click="OnOutageStatusClick"
+                        ToolTip="Open status.roblox.com in your browser"/>
+                <TextBlock x:Name="OutageText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </DockPanel>
+        </Border>
+
         <Border x:Name="AlertBanner" DockPanel.Dock="Top" Background="#33E5484D" BorderBrush="#E5484D"
                 BorderThickness="0,0,0,1" Padding="18,8" Visibility="Collapsed">
             <DockPanel>
@@ -180,6 +190,8 @@
                     <TextBlock Text="WINDOWS" Style="{StaticResource SectionLabel}"/>
                     <Button Content="▦  Arrange in grid" Click="OnArrangeGridClick"
                             ToolTip="Tile every Roblox window to fill your screen"/>
+                    <Button Content="⟳  Restart all clients" Click="OnRestartAllClick"
+                            ToolTip="Close every Roblox client and rejoin each one into the game it was in (clears lag after long sessions)"/>
                     <Button Content="▫  Arrange small" Click="OnArrangeSmallClick"
                             ToolTip="Make every Roblox window small and tile them from the top-left"/>
                     <Button Content="■  Close all Roblox" Click="OnCloseAllClick"/>

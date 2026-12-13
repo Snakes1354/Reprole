@@ -16,6 +16,9 @@ namespace Reprole.Services;
 public static class Updater
 {
     public const string UpdatedFromArg = "--updated-from";
+
+    /// <summary>Added (with <see cref="UpdatedFromArg"/>) when Reprole restarts itself without updating.</summary>
+    public const string RestartedArg = "--restarted";
     public const string UnlockPipeArg = "--unlock-pipe";
     public const string StartLockedArg = "--start-locked";
 
@@ -129,12 +132,29 @@ public static class Updater
             throw;
         }
 
+        StartNext(exe, locked, restarted: false);
+    }
+
+    /// <summary>Starts Reprole again (same version), for example after restoring a backup. The caller must then exit.</summary>
+    public static void Restart(bool locked = false)
+    {
+        var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Reprole couldn't find its own program file.");
+        StartNext(exe, locked, restarted: true);
+    }
+
+    /// <summary>
+    /// Starts the next copy of Reprole, which waits for this one to close and takes over its Roblox
+    /// clients, and hands it the unlocked master key.
+    /// </summary>
+    private static void StartNext(string exe, bool locked, bool restarted)
+    {
         var start = new ProcessStartInfo(exe)
         {
             UseShellExecute = false,
             WorkingDirectory = Path.GetDirectoryName(exe)!,
             ArgumentList = { UpdatedFromArg, Environment.ProcessId.ToString() }
         };
+        if (restarted) start.ArgumentList.Add(RestartedArg);
         if (locked) start.ArgumentList.Add(StartLockedArg);
 
         // With a master password, hand the unlocked key to the new version through a private pipe

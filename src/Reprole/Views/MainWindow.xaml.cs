@@ -81,6 +81,7 @@ public partial class MainWindow : Window
             _accountsLoaded = true;
             foreach (var a in _accounts.Concat(Storage.Removed)) a.AvatarImage = AvatarCache.LoadCached(a.UserId);
             AvatarCache.DeleteOthers(_accounts.Concat(Storage.Removed).Select(a => a.UserId).ToHashSet());
+            _ = Task.Run(Storage.DailyBackup);
         }
         catch (CryptographicException)
         {
@@ -139,6 +140,7 @@ public partial class MainWindow : Window
             ActivityLog.Add(ActivityType.Info, $"Updated to Reprole {v}.");
             SetStatus($"Updated to Reprole {v}. Your Roblox clients kept running.");
         }
+        if (!App.StartLocked) _ = Dispatcher.BeginInvoke(ShowWhatsNewIfUpdated, DispatcherPriority.ApplicationIdle);
 
         UpdateMainBadges();
         _followTimer.Tick += async (_, _) => await FollowMainAsync();
@@ -236,6 +238,9 @@ public partial class MainWindow : Window
                 try { AutoMinimize(processes); }
                 catch (Exception) { /* keep monitoring */ }
             }
+
+            if (_monitorTicks % 3600 == 0 && _accountsLoaded) _ = Task.Run(Storage.DailyBackup);
+            if (_monitorTicks % 60 == 0 && _outage != ConnectionState.Ok) _ = RecheckOutageAsync();
 
             if (_monitorTicks % FrozenCheckSeconds == 0)
             {
@@ -455,6 +460,186 @@ public partial class MainWindow : Window
 
     private const int FrozenCheckSeconds = 5;
 
+    /// <summary>The game a client is in, to reopen it there (private servers keep their link; null: the home screen).</summary>
+    private JoinTarget? TargetToRejoin(TrackedClient client)
+    {
+        if (client.Target is { IsPrivateServer: true }) return client.Target;
+        var placeId = client.Account.ServerPlaceId > 0 ? client.Account.ServerPlaceId : _logs.GetPlaceId(client.Pid);
+        return placeId > 0 ? new JoinTarget { PlaceId = placeId } : client.Target;
+    }
+
+    // ----- Roblox outages -----
+
+    private ConnectionState _outage = ConnectionState.Ok;
+    private DateTime _outageCheckedAt;
+    private Task<ConnectionState>? _outageCheck; // shared, so many disconnects at once make one check
+    private DateTime _outageSince;
+    private readonly List<(Account Account, JoinTarget? Target, string What)> _waitingRelaunches = new();
+
+    /// <summary>
+    /// Whether Roblox or the internet is down right now. Checks at most every 30 seconds; during an
+    /// outage the answer stays "down" until the regular recheck sees it's back.
+    /// </summary>
+    private async Task<bool> IsOutageAsync()
+    {
+        if (_outage != ConnectionState.Ok) return true;
+        if (_outageCheck == null || DateTime.Now - _outageCheckedAt >= TimeSpan.FromSeconds(30))
+        {
+            _outageCheckedAt = DateTime.Now;
+            _outageCheck = OutageCheck.CheckAsync();
+        }
+        var state = await _outageCheck;
+        if (state != ConnectionState.Ok && _outage == ConnectionState.Ok && _outageCheckedAt > _outageSince) EnterOutage(state);
+        return _outage != ConnectionState.Ok;
+    }
+
+    private void EnterOutage(ConnectionState state)
+    {
+        _outage = state;
+        _outageSince = DateTime.Now;
+        var msg = state == ConnectionState.InternetDown
+            ? "Your internet connection seems to be down"
+            : "Roblox seems to be down (its servers aren't answering, but your internet works)";
+        OutageText.Text = $"{msg}. Auto-relaunch is waiting and will carry on by itself when it's back. Checking every minute…";
+        OutageBanner.Visibility = Visibility.Visible;
+        SetStatus(msg + ".");
+        ActivityLog.Add(ActivityType.Disconnect, msg + ". Auto-relaunch paused until it's back.");
+        try { Native.FlashTaskbar(new System.Windows.Interop.WindowInteropHelper(this).Handle); } catch (Exception) { }
+    }
+
+    private async Task RecheckOutageAsync()
+    {
+        if (_outage == ConnectionState.Ok) return;
+        var state = await OutageCheck.CheckAsync();
+        if (_outage == ConnectionState.Ok) return; // another check already saw it come back
+        _outageCheckedAt = DateTime.Now;
+        if (state == ConnectionState.Ok)
+        {
+            var was = _outage;
+            _outage = ConnectionState.Ok;
+            _outageCheck = null;
+            OutageBanner.Visibility = Visibility.Collapsed;
+            var minutes = Math.Max(1, (int)Math.Round((DateTime.Now - _outageSince).TotalMinutes));
+            var what = was == ConnectionState.InternetDown ? "Your internet" : "Roblox";
+            ActivityLog.Add(ActivityType.Info, $"{what} is back after about {minutes} minute(s).");
+
+            var waiting = _waitingRelaunches.ToList();
+            _waitingRelaunches.Clear();
+            SetStatus(waiting.Count > 0 ? $"{what} is back. Relaunching {waiting.Count} account(s)…" : $"{what} is back.");
+            foreach (var (account, target, reason) in waiting)
+            {
+                if (_closing || _outage != ConnectionState.Ok) break;
+                if (!_accounts.Contains(account) || _tracker.FindByAccount(account) != null) continue; // removed, or opened since
+                await RelaunchAsync(account, target, reason);
+            }
+        }
+        else if (state != _outage)
+        {
+            EnterOutage(state); // changed between "Roblox down" and "internet down"
+        }
+    }
+
+    private async void OnOutageCheckClick(object sender, RoutedEventArgs e)
+    {
+        var text = OutageText.Text;
+        OutageText.Text = "Checking…";
+        await RecheckOutageAsync();
+        if (_outage != ConnectionState.Ok) OutageText.Text = text; // still down
+    }
+
+    private void OnOutageStatusClick(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo("https://status.roblox.com") { UseShellExecute = true }); }
+        catch (Exception) { }
+    }
+
+    // ----- Restart all -----
+
+    private async void OnRestartAllClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var clients = _tracker.Clients.Where(c => _accounts.Contains(c.Account) && !c.CloseRequested).ToList();
+        if (clients.Count == 0)
+        {
+            SetStatus("No Roblox clients opened from Reprole are running.");
+            return;
+        }
+        if (MessageBox.Show(this,
+                $"Close all {clients.Count} Roblox client(s) and open them again, each in the game it was in?\n\n" +
+                "They rejoin the same game, not necessarily the same server.",
+                "Restart all clients", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            return;
+
+        // Work out where each one goes before closing them. Keep list order.
+        var plan = clients.Select(c => (c.Account, Target: TargetToRejoin(c)))
+            .OrderBy(p => _accounts.IndexOf(p.Account)).ToList();
+
+        SetBusy(true);
+        try
+        {
+            SetStatus($"Closing {plan.Count} client(s)…");
+            ActivityLog.Add(ActivityType.Info, $"Restarting all clients ({plan.Count}).");
+            await CloseClientsAndWaitAsync(plan.Select(p => p.Account));
+
+            // Accounts going to the same game are launched together.
+            var failed = 0;
+            var launched = 0;
+            foreach (var group in plan.GroupBy(p => TargetKey(p.Target)))
+            {
+                if (_stopLaunch || _closing) break;
+                if (launched > 0) await DelayUnlessStopped(TimeSpan.FromSeconds(Math.Max(1, _settings.LaunchDelaySeconds)));
+                var accounts = group.Select(g => g.Account).ToList();
+                failed += await LaunchCoreAsync(accounts, group.First().Target);
+                launched += accounts.Count;
+            }
+            ReportLaunch(plan.Count, failed);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private static string TargetKey(JoinTarget? t) =>
+        t == null ? "" : $"{t.PlaceId}|{t.JobId}|{t.LinkCode}|{t.AccessCode}|{t.ShareCode}";
+
+    // ----- What's new and backups -----
+
+    private void ShowWhatsNewIfUpdated()
+    {
+        var current = UpdateChecker.CurrentVersion;
+        Version.TryParse(_settings.LastRunVersion, out var last);
+        if (last != null && last >= current) return;
+
+        _settings.LastRunVersion = current.ToString(3);
+        Storage.SaveSettings(_settings);
+        if (last == null && !App.JustUpdated) return; // a fresh install: nothing to compare with
+
+        var releases = Changelog.Since(last, current);
+        if (releases.Count == 0) return;
+        new WhatsNewWindow(releases, $"Reprole was updated to {current.ToString(3)}. Here's what's new:") { Owner = this }.Show();
+    }
+
+    /// <summary>Restores an automatic backup: puts the file back and restarts Reprole without saving over it.</summary>
+    private void RestoreBackupAndRestart(Storage.AutoBackup backup)
+    {
+        try
+        {
+            AccruePlaytime();
+            Storage.SaveClients(_tracker.Snapshot());
+            _accountsLoaded = false; // from now on nothing saves over the restored file
+            Storage.RestoreBackup(backup.Path);
+            ActivityLog.Add(ActivityType.Info, $"Restored the automatic backup from {backup.When:g}. Restarting.");
+            Updater.Restart(locked: false);
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Couldn't restore the backup: {ex.Message}", "Restore backup",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     /// <summary>
     /// Restarts clients whose window has stopped responding for longer than the chosen time.
     /// Checks are counted (not clock time), so a PC waking from sleep doesn't look like a long freeze.
@@ -529,11 +714,7 @@ public partial class MainWindow : Window
         account.Status = "Frozen";
         ActivityLog.Add(ActivityType.Crash, $"Client froze (Not responding for {time}), so Reprole closed it.", account);
 
-        // Back into the same game it was in (private servers keep their link).
-        var target = client.Target is { IsPrivateServer: true } || account.ServerPlaceId <= 0
-            ? client.Target
-            : new JoinTarget { PlaceId = account.ServerPlaceId };
-
+        var target = TargetToRejoin(client);
         ClientTracker.Close(client);
         if (!_accounts.Contains(account)) return;
         await RelaunchAsync(account, target, "froze");
@@ -542,6 +723,15 @@ public partial class MainWindow : Window
     /// <summary>Reopens an account's client after a crash or disconnect (at most 3 times per 10 minutes).</summary>
     private async Task RelaunchAsync(Account account, JoinTarget? target, string what)
     {
+        // If Roblox (or the internet) is down, relaunching would just fail: wait until it's back.
+        if (await IsOutageAsync())
+        {
+            _waitingRelaunches.RemoveAll(w => w.Account == account);
+            _waitingRelaunches.Add((account, target, what));
+            account.Status = _outage == ConnectionState.InternetDown ? "Waiting for internet" : "Waiting for Roblox";
+            return;
+        }
+
         if (!_relaunches.TryGetValue(account.UserId, out var history))
             _relaunches[account.UserId] = history = new List<DateTime>();
         history.RemoveAll(t => DateTime.Now - t > TimeSpan.FromMinutes(10));
@@ -1700,6 +1890,7 @@ public partial class MainWindow : Window
                 ActivityLog.Add(ex is InvalidCookieException ? ActivityType.LoginExpired : ActivityType.Error,
                     $"Launch failed: {ex.Message}", account);
                 SetStatus($"{account.Label}: {ex.Message}");
+                if (ex is not InvalidCookieException) _ = IsOutageAsync(); // shows a banner if Roblox is down
                 continue;
             }
 
@@ -2632,6 +2823,7 @@ public partial class MainWindow : Window
         }
         if (dlg.Imported.Count > 0)
             await RefreshDetailsAsync(dlg.Imported, checkLogins: true);
+        if (dlg.RestoreBackup is { } backup) RestoreBackupAndRestart(backup);
     }
 
     // ----- Search -----

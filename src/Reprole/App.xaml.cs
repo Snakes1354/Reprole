@@ -25,7 +25,7 @@ public partial class App : Application
             // no moment where a Roblox client could grab it and close the others.
             if (Storage.LoadSettings().MultiInstanceEnabled) MultiInstance.Enable();
             Updater.WaitForPreviousVersion(e.Args);
-            JustUpdated = true;
+            JustUpdated = !e.Args.Contains(Updater.RestartedArg);
         }
         Updater.CleanUpOldVersion();
 

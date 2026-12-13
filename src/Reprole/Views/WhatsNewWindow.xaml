@@ -1,0 +1,18 @@
+<Window x:Class="Reprole.Views.WhatsNewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="What's new in Reprole" Width="520" Height="440" MinHeight="260"
+        WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="13" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}">
+    <DockPanel Margin="18">
+        <TextBlock x:Name="Header" DockPanel.Dock="Top" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12" TextWrapping="Wrap"/>
+        <Button DockPanel.Dock="Bottom" Content="OK" IsDefault="True" IsCancel="True" Width="90" Margin="0,12,0,0"
+                HorizontalAlignment="Right" HorizontalContentAlignment="Center" Style="{StaticResource PrimaryButton}"
+                Click="OnOkClick"/>
+        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="4">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="List" Margin="14,10"/>
+            </ScrollViewer>
+        </Border>
+    </DockPanel>
+</Window>

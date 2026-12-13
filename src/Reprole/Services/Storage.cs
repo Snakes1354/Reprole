@@ -135,6 +135,8 @@ public static class Storage
             (_masterKey, _masterSalt, _masterIterations) = (oldKey, oldSalt, oldIterations);
             throw;
         }
+        // Daily copies saved before there was a password would still open without one.
+        DeleteBackupsWithoutPassword();
     }
 
     /// <summary>Removes the master password (accounts stay protected by DPAPI).</summary>
@@ -156,6 +158,107 @@ public static class Storage
         var aside = Path.Combine(Folder, $"accounts.{reason}-{DateTime.Now:yyyyMMdd-HHmmss}.dat");
         File.Move(AccountsPath, aside);
         return aside;
+    }
+
+    // ----- Automatic backups -----
+    //
+    // Once a day, accounts.dat is copied as it is (so still encrypted, with the master password
+    // too if one was set) to Backups\accounts-yyyy-MM-dd.dat. The last 7 are kept.
+
+    public static string BackupsFolder => Path.Combine(Folder, "Backups");
+    public const int KeepDailyBackups = 7;
+
+    public sealed record AutoBackup(string Path, DateTime When, bool BeforeRestore);
+
+    /// <summary>Makes today's copy of the accounts if there isn't one yet, and deletes old ones.</summary>
+    public static void DailyBackup()
+    {
+        try
+        {
+            if (!File.Exists(AccountsPath)) return;
+            Directory.CreateDirectory(BackupsFolder);
+            var today = Path.Combine(BackupsFolder, $"accounts-{DateTime.Now:yyyy-MM-dd}.dat");
+            if (!File.Exists(today)) CopyAtomic(AccountsPath, today);
+
+            var backups = ListBackups();
+            foreach (var old in backups.Where(b => !b.BeforeRestore).Skip(KeepDailyBackups)
+                         .Concat(backups.Where(b => b.BeforeRestore && DateTime.Now - b.When > TimeSpan.FromDays(KeepDailyBackups))))
+                try { File.Delete(old.Path); } catch (IOException) { }
+        }
+        catch (Exception) { /* backups are best-effort */ }
+    }
+
+    /// <summary>The automatic backups, newest first.</summary>
+    public static List<AutoBackup> ListBackups()
+    {
+        var list = new List<AutoBackup>();
+        if (!Directory.Exists(BackupsFolder)) return list;
+        foreach (var file in Directory.GetFiles(BackupsFolder, "accounts-*.dat"))
+        {
+            var name = Path.GetFileNameWithoutExtension(file)["accounts-".Length..];
+            var beforeRestore = name.EndsWith("-before-restore", StringComparison.Ordinal);
+            if (beforeRestore) name = name[..^"-before-restore".Length];
+            if (DateTime.TryParseExact(name, new[] { "yyyy-MM-dd", "yyyy-MM-dd-HHmmss" }, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var when))
+                list.Add(new AutoBackup(file, beforeRestore ? when : File.GetLastWriteTime(file), beforeRestore));
+        }
+        return list.OrderByDescending(b => b.When).ToList();
+    }
+
+    /// <summary>
+    /// How many accounts a backup holds. Null if it can't be opened on this PC; -1 if it was saved
+    /// with a different master password (it opens with that password after restoring).
+    /// </summary>
+    public static int? CountBackup(string path)
+    {
+        try
+        {
+            var plain = ProtectedData.Unprotect(File.ReadAllBytes(path), Entropy, DataProtectionScope.CurrentUser);
+            if (plain.AsSpan().StartsWith(PasswordMagic))
+            {
+                if (_masterKey == null) return -1;
+                try { plain = DecryptWithKey(plain, _masterKey, out _, out _); }
+                catch (CryptographicException) { return -1; }
+            }
+            var all = JsonSerializer.Deserialize<List<Account>>(plain, Json) ?? new();
+            return all.Count(a => a.RemovedAt == null);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Puts a backup back as the saved accounts. The current accounts are kept as a
+    /// "before restore" backup first. Reprole must restart (without saving) afterwards.
+    /// </summary>
+    public static void RestoreBackup(string path)
+    {
+        Directory.CreateDirectory(BackupsFolder);
+        if (File.Exists(AccountsPath))
+            CopyAtomic(AccountsPath, Path.Combine(BackupsFolder, $"accounts-{DateTime.Now:yyyy-MM-dd-HHmmss}-before-restore.dat"));
+        CopyAtomic(path, AccountsPath);
+    }
+
+    private static void DeleteBackupsWithoutPassword()
+    {
+        foreach (var b in ListBackups())
+        {
+            try
+            {
+                var plain = ProtectedData.Unprotect(File.ReadAllBytes(b.Path), Entropy, DataProtectionScope.CurrentUser);
+                if (!plain.AsSpan().StartsWith(PasswordMagic)) File.Delete(b.Path);
+            }
+            catch (Exception) { }
+        }
+    }
+
+    private static void CopyAtomic(string from, string to)
+    {
+        var tmp = to + ".tmp";
+        File.Copy(from, tmp, overwrite: true);
+        File.Move(tmp, to, overwrite: true);
     }
 
     private static byte[]? ReadInner()
