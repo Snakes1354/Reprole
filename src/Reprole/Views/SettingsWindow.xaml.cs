@@ -47,6 +47,8 @@ public partial class SettingsWindow : Window
         AntiAfkBox.IsChecked = settings.AntiAfkEnabled;
         AfkSlider.Value = Math.Clamp(settings.AntiAfkIntervalMinutes, 1, 19);
         OnAfkChanged(this, null!);
+        LoginCheckBox.SelectedItem = LoginCheckBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == settings.LoginCheckHours.ToString()) ?? LoginCheckBox.Items[2];
         AutoLockBox.SelectedItem = AutoLockBox.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(i => (string)i.Tag == settings.AutoLockMinutes.ToString()) ?? AutoLockBox.Items[0];
         UpdateSecurityUi();
@@ -148,6 +150,7 @@ public partial class SettingsWindow : Window
         _settings.AntiAfkEnabled = AntiAfkBox.IsChecked == true;
         _settings.AntiAfkIntervalMinutes = (int)AfkSlider.Value;
         _settings.AntiAfkKey = (AfkKeyBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Space";
+        _settings.LoginCheckHours = int.TryParse((LoginCheckBox.SelectedItem as ComboBoxItem)?.Tag as string, out var checkHours) ? checkHours : 6;
         _settings.AutoLockMinutes = int.TryParse((AutoLockBox.SelectedItem as ComboBoxItem)?.Tag as string, out var lockMinutes) ? lockMinutes : 0;
         _settings.AltFpsCap = int.TryParse((AltFpsBox.SelectedItem as ComboBoxItem)?.Tag as string, out var fps) ? fps : 30;
         _settings.AntiAfkMethod = (AfkMethodBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Quiet";

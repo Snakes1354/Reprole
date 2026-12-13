@@ -44,6 +44,16 @@
             </DockPanel>
         </Border>
 
+        <Border x:Name="AlertBanner" DockPanel.Dock="Top" Background="#33E5484D" BorderBrush="#E5484D"
+                BorderThickness="0,0,0,1" Padding="18,8" Visibility="Collapsed">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Dismiss" Margin="8,0,0,0" Padding="10,4" Click="OnAlertDismissClick"/>
+                <Button DockPanel.Dock="Right" Content="Show them" Style="{StaticResource PrimaryButton}" Margin="0"
+                        Padding="10,4" Click="OnAlertShowClick" ToolTip="Select these accounts in the list"/>
+                <TextBlock x:Name="AlertText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </DockPanel>
+        </Border>
+
         <!-- Status bar -->
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Border}"
                 BorderThickness="0,1,0,0" Padding="18,6">
@@ -215,6 +225,8 @@
                             <MenuItem Header="Join the game below" Click="OnJoinClick"/>
                             <MenuItem Header="Rejoin same server" Click="OnRejoinClick"
                                       ToolTip="Leave and come straight back into the exact server this account is in"/>
+                            <MenuItem Header="Copy server ID" Click="OnCopyServerIdClick"
+                                      ToolTip="Copy the ID of the server this account is in (paste it in the Server ID box to send others there)"/>
                             <MenuItem Header="Server hop" Click="OnServerHopClick"
                                       ToolTip="Move the selected accounts together to a different server of the same game"/>
                             <MenuItem x:Name="MainMenuItem" Header="Main account" IsCheckable="True" Click="OnMainAccountClick"
@@ -308,6 +320,18 @@
                                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding GroupsText}"
                                                            Visibility="{Binding HasGroups, Converter={StaticResource BoolToVisibility}}"/>
                                             </StackPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Header="Server" Width="190">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" ToolTip="{Binding ServerTooltip}">
+                                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                     Fill="{Binding ServerColor}"/>
+                                            <TextBlock Text="{Binding ServerText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                       FontFamily="Consolas, Segoe UI" FontSize="12"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>

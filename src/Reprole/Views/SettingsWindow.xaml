@@ -49,6 +49,17 @@
                            Text="Raise this if clients fail to open when you launch several accounts at once."/>
                 <CheckBox x:Name="CheckOnStartup" Content="Check logins and load Robux when Reprole starts"
                           Margin="0,0,0,6"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="Check logins and bans every" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox x:Name="LoginCheckBox" Width="130" Height="30"
+                              ToolTip="In the background. If a login expires or an account gets banned, Reprole shows an alert (and tells Discord if that's set up).">
+                        <ComboBoxItem Content="Never" Tag="0"/>
+                        <ComboBoxItem Content="3 hours" Tag="3"/>
+                        <ComboBoxItem Content="6 hours" Tag="6"/>
+                        <ComboBoxItem Content="12 hours" Tag="12"/>
+                        <ComboBoxItem Content="24 hours" Tag="24"/>
+                    </ComboBox>
+                </StackPanel>
                 <CheckBox x:Name="ClipboardBox" Content="Fill in Roblox game links I copy" Margin="0,0,0,16"
                           ToolTip="When you copy a game link and switch to Reprole, it's put in the Game box for you"/>
 
@@ -136,7 +147,7 @@
                 </DockPanel>
                 <CheckBox x:Name="NotifyCrashBox" Content="When a client crashes or is relaunched" Margin="0,0,0,6"/>
                 <CheckBox x:Name="NotifyDisconnectBox" Content="When a client gets disconnected" Margin="0,0,0,6"/>
-                <CheckBox x:Name="NotifyExpiredBox" Content="When a saved login expires" Margin="0,0,0,16"/>
+                <CheckBox x:Name="NotifyExpiredBox" Content="When a saved login expires or an account gets banned" Margin="0,0,0,16"/>
 
                 <TextBlock Text="OTHER" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="PresenceBox" Content="Show each account's online status" Margin="0,0,0,6"/>

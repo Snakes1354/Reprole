@@ -11,6 +11,12 @@ public sealed class AppSettings
     /// <summary>Check every saved login (and load Robux) when Reprole starts.</summary>
     public bool CheckLoginsOnStartup { get; set; } = true;
 
+    /// <summary>Check every login and ban status in the background this often (0 = never).</summary>
+    public int LoginCheckHours { get; set; } = 6;
+
+    /// <summary>When logins were last checked.</summary>
+    public DateTime LastLoginCheck { get; set; }
+
     // ----- Performance -----
 
     /// <summary>Turn down Roblox clients you aren't using (only while 2+ clients are running).</summary>

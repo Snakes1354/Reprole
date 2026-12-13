@@ -112,6 +112,37 @@ public sealed class Account : INotifyPropertyChanged
         set { _isMain = value; OnChanged(); }
     }
 
+    // ----- Which server it's in (shown in the Server column) -----
+
+    private string _serverText = "";
+    private string _serverTooltip = "";
+    private string _serverColor = "Transparent";
+
+    [JsonIgnore] public string? ServerJobId { get; set; }
+    [JsonIgnore] public long ServerPlaceId { get; set; }
+
+    [JsonIgnore]
+    public string ServerText
+    {
+        get => _serverText;
+        set { _serverText = value; OnChanged(); }
+    }
+
+    [JsonIgnore]
+    public string ServerTooltip
+    {
+        get => _serverTooltip;
+        set { _serverTooltip = value; OnChanged(); }
+    }
+
+    /// <summary>Accounts in the same server share a colour.</summary>
+    [JsonIgnore]
+    public string ServerColor
+    {
+        get => _serverColor;
+        set { _serverColor = value; OnChanged(); }
+    }
+
     public void SetGroups(IEnumerable<string> groups) =>
         Groups = groups.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
 

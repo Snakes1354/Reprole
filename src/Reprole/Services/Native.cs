@@ -142,6 +142,18 @@ internal static class Native
 
     public static void SetTitle(IntPtr hwnd, string title) => SetWindowText(hwnd, title);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
+
+    [DllImport("user32.dll")] private static extern bool FlashWindowEx(ref FLASHWINFO info);
+
+    /// <summary>Flashes a window's taskbar button until it's brought to the front.</summary>
+    public static void FlashTaskbar(IntPtr hwnd)
+    {
+        var info = new FLASHWINFO { cbSize = (uint)Marshal.SizeOf<FLASHWINFO>(), hwnd = hwnd, dwFlags = 0x3 | 0xC }; // ALL | TIMERNOFG
+        FlashWindowEx(ref info);
+    }
+
     /// <summary>Keeps a window above all others (or stops doing so).</summary>
     public static void SetTopmost(IntPtr hwnd, bool topmost) =>
         SetWindowPos(hwnd, new IntPtr(topmost ? -1 : -2), 0, 0, 0, 0, 0x0002 | 0x0001 | SWP_NOACTIVATE); // NOMOVE | NOSIZE

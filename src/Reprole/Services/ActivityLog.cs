@@ -4,7 +4,7 @@ using Reprole.Models;
 
 namespace Reprole.Services;
 
-public enum ActivityType { Info, Launch, Crash, Disconnect, Relaunch, LoginExpired, Error }
+public enum ActivityType { Info, Launch, Crash, Disconnect, Relaunch, LoginExpired, Error, Banned }
 
 public sealed record ActivityEntry(DateTime Time, ActivityType Kind, string? Account, string Message)
 {
@@ -17,6 +17,7 @@ public sealed record ActivityEntry(DateTime Time, ActivityType Kind, string? Acc
         ActivityType.Disconnect => "Disconnect",
         ActivityType.Relaunch => "Relaunch",
         ActivityType.LoginExpired => "Login expired",
+        ActivityType.Banned => "Banned",
         ActivityType.Error => "Error",
         _ => "Info"
     };

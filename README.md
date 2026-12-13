@@ -89,6 +89,12 @@ Right-click accounts that are in a game:
 
 Reprole knows an account's server from its client's log, or from Roblox's online status.
 
+### Server column
+
+The **Server** column shows which server each account is in: the start of the server ID, its player count (like `12/20`), and how many of your accounts are in it.
+Accounts in the same server share a coloured dot, so you can see at a glance who's together. Hover for the full server ID and the names. Right-click → **Copy server ID** to paste it in the Server ID box and send other accounts there.
+"Hidden" means the account is in a game but Roblox doesn't say which server.
+
 ### Account groups
 
 Select accounts, right-click, and choose **Groups → New group with selected…**. Use the same menu to add accounts to, or remove them from, existing groups.
@@ -208,6 +214,11 @@ When Reprole closes, every client goes back to normal settings and any muted cli
 
 For even less lag, in each background client open Roblox's in-game **Settings** and lower
 **Graphics Quality** and **Maximum Frame Rate**.
+
+### Regular login checks
+
+Reprole checks every account's login and ban status when it starts, and again every 6 hours in the background (**Settings → Launching → Check logins and bans every**).
+If a login has expired or an account was banned since the last check, a red alert appears at the top with **Show them**, and Reprole's taskbar button flashes. Discord is told too, if notifications are set up.
 
 ### Pin on top
 

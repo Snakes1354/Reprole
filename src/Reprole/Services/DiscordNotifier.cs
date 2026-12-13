@@ -25,7 +25,7 @@ public sealed class DiscordNotifier
     {
         ActivityType.Crash or ActivityType.Relaunch => _settings.NotifyCrashes,
         ActivityType.Disconnect => _settings.NotifyDisconnects,
-        ActivityType.LoginExpired => _settings.NotifyExpiredLogins,
+        ActivityType.LoginExpired or ActivityType.Banned => _settings.NotifyExpiredLogins,
         _ => false
     };
 
@@ -76,6 +76,7 @@ public sealed class DiscordNotifier
             ActivityType.Disconnect => 0xF59E0B,
             ActivityType.Relaunch => 0x3B6FF5,
             ActivityType.LoginExpired => 0xA855F7,
+            ActivityType.Banned => 0x991B1B,
             _ => 0x22C55E
         };
         return new

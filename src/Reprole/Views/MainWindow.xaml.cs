@@ -150,6 +150,14 @@ public partial class MainWindow : Window
         if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync(manual: false);
 
         await RefreshDetailsAsync(_accounts.ToList(), checkLogins: _settings.CheckLoginsOnStartup);
+        if (_settings.CheckLoginsOnStartup && _accounts.Count > 0)
+        {
+            _settings.LastLoginCheck = DateTime.Now;
+            Storage.SaveSettings(_settings);
+            var problems = _accounts.Where(a => a.Status == "Login expired" || a.IsBanned)
+                .Select(a => (a, a.IsBanned ? (a.BanStatus == "Terminated" ? "terminated" : "banned") : "login expired")).ToList();
+            if (problems.Count > 0) ShowAccountAlert(problems);
+        }
         await RefreshPresenceAsync();
     }
 
@@ -180,6 +188,9 @@ public partial class MainWindow : Window
             _monitorTicks++;
 
             if (_monitorTicks % 5 == 0) CheckAutoLock();
+            if (_monitorTicks % 60 == 0 && _settings.LoginCheckHours > 0 &&
+                DateTime.Now - _settings.LastLoginCheck >= TimeSpan.FromHours(_settings.LoginCheckHours))
+                _ = BackgroundLoginCheckAsync();
             if (_monitorTicks % 3 == 0)
             {
                 try { ApplyPins(); }
@@ -534,6 +545,8 @@ public partial class MainWindow : Window
         if (!_settings.ShowOnlineStatus)
         {
             foreach (var a in _accounts) { a.PresenceType = -1; a.PresenceText = ""; }
+            _presences.Clear();
+            await UpdateServerColumnAsync(); // from client logs only
             return;
         }
 
@@ -541,8 +554,9 @@ public partial class MainWindow : Window
         {
             try
             {
-                var presence = await RobloxApi.GetPresenceAsync(a.UserId, a.Cookie);
-                if (presence is not { } p) return;
+                var p = (await RobloxApi.GetPresencesAsync(new[] { a.UserId }, a.Cookie)).GetValueOrDefault(a.UserId);
+                _presences[a.UserId] = p;
+                if (p == null) return;
                 a.PresenceType = p.Type;
                 a.PresenceText = p.Type switch
                 {
@@ -556,7 +570,163 @@ public partial class MainWindow : Window
             }
             catch (Exception) { /* keep the last known status */ }
         }));
+        await UpdateServerColumnAsync();
     }
+
+    // ----- Server column -----
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, UserPresence?> _presences = new();
+    private readonly Dictionary<string, string> _serverColors = new();
+    private readonly Dictionary<long, (DateTime At, List<ServerInfo> Servers)> _serverListCache = new();
+    private static readonly string[] ServerPalette =
+        { "#3B82F6", "#22C55E", "#F59E0B", "#EC4899", "#14B8A6", "#A855F7", "#EF4444", "#84CC16", "#06B6D4", "#F97316" };
+
+    /// <summary>
+    /// Fills the Server column: which server each account is in (from its client's log, or its
+    /// online status), the server's player count, and a shared colour for accounts in the same server.
+    /// </summary>
+    private async Task UpdateServerColumnAsync()
+    {
+        var known = new Dictionary<Account, (long PlaceId, string JobId)>();
+        foreach (var a in _accounts)
+        {
+            if (_tracker.FindByAccount(a) is { } c && _logs.GetJobId(c.Pid) is { } job && _logs.GetPlaceId(c.Pid) is > 0 and var place)
+                known[a] = (place, job);
+            else if (_presences.TryGetValue(a.UserId, out var p) && p is { CanJoinServer: true })
+                known[a] = (p.PlaceId, p.GameId!);
+        }
+
+        // Player counts, from each game's public server list (cached for 2 minutes).
+        var counts = new Dictionary<string, ServerInfo>();
+        foreach (var placeGroup in known.Values.GroupBy(k => k.PlaceId))
+        {
+            var wanted = placeGroup.Select(k => k.JobId).ToHashSet();
+            if (!_serverListCache.TryGetValue(placeGroup.Key, out var cached) || DateTime.Now - cached.At > TimeSpan.FromMinutes(2) ||
+                wanted.Any(j => cached.Servers.All(sv => sv.JobId != j) ) && DateTime.Now - cached.At > TimeSpan.FromSeconds(30))
+            {
+                var list = new List<ServerInfo>();
+                try
+                {
+                    string? cursor = null;
+                    for (var page = 0; page < 3; page++)
+                    {
+                        var (servers, next) = await RobloxApi.GetServersAsync(placeGroup.Key, known.Keys.First().Cookie, cursor);
+                        list.AddRange(servers);
+                        if (next == null || wanted.All(j => list.Any(sv => sv.JobId == j))) break;
+                        cursor = next;
+                    }
+                }
+                catch (Exception) { /* counts are optional */ }
+                cached = (DateTime.Now, list);
+                _serverListCache[placeGroup.Key] = cached;
+            }
+            foreach (var sv in cached.Servers.Where(sv => wanted.Contains(sv.JobId))) counts[sv.JobId] = sv;
+        }
+
+        var byServer = known.GroupBy(k => k.Value.JobId).ToDictionary(g => g.Key, g => g.Select(k => k.Key).ToList());
+        foreach (var job in _serverColors.Keys.Where(j => !byServer.ContainsKey(j)).ToList()) _serverColors.Remove(job);
+
+        foreach (var a in _accounts)
+        {
+            if (!known.TryGetValue(a, out var server))
+            {
+                a.ServerJobId = null;
+                a.ServerPlaceId = 0;
+                a.ServerText = a.PresenceType == 2 ? "Hidden" : "";
+                a.ServerTooltip = a.PresenceType == 2 ? "In a game, but Roblox doesn't show which server." : "";
+                a.ServerColor = "Transparent";
+                continue;
+            }
+
+            var mates = byServer[server.JobId];
+            if (mates.Count > 1 && !_serverColors.ContainsKey(server.JobId))
+                _serverColors[server.JobId] = ServerPalette.FirstOrDefault(c => !_serverColors.ContainsValue(c)) ?? ServerPalette[0];
+
+            a.ServerJobId = server.JobId;
+            a.ServerPlaceId = server.PlaceId;
+            var shortId = server.JobId.Length > 8 ? server.JobId[..8] : server.JobId;
+            var players = counts.TryGetValue(server.JobId, out var info) ? $" · {info.Playing}/{info.MaxPlayers}" : "";
+            a.ServerText = shortId + players + (mates.Count > 1 ? $" · {mates.Count} yours" : "");
+            a.ServerColor = mates.Count > 1 ? _serverColors[server.JobId] : "#8A94A3";
+            a.ServerTooltip = $"Server {server.JobId}\nPlace {server.PlaceId}" +
+                              (info != null ? $"\n{info.Playing} of {info.MaxPlayers} players, ping {info.PingText}" : "") +
+                              (mates.Count > 1 ? $"\nYour accounts here: {string.Join(", ", mates.Select(m => m.Label))}" : "");
+        }
+    }
+
+    private void OnCopyServerIdClick(object sender, RoutedEventArgs e)
+    {
+        var ids = SelectedAccounts().Select(a => a.ServerJobId).OfType<string>().Distinct().ToList();
+        if (ids.Count == 0) { SetStatus("Reprole doesn't know which server the selected account(s) are in."); return; }
+        Clipboard.SetText(string.Join(Environment.NewLine, ids));
+        SetStatus(ids.Count == 1 ? $"Copied server ID {ids[0]}." : $"Copied {ids.Count} server IDs.");
+    }
+
+    // ----- Regular login checks -----
+
+    private bool _checkingLogins;
+
+    /// <summary>
+    /// Every few hours (Settings), quietly checks every login and ban status. Statuses only change
+    /// when there's a problem; new problems show an alert (and go to Discord if set up).
+    /// </summary>
+    private async Task BackgroundLoginCheckAsync()
+    {
+        if (_checkingLogins || _busy || _locked || _accounts.Count == 0) return;
+        _checkingLogins = true;
+        _settings.LastLoginCheck = DateTime.Now;
+        Storage.SaveSettings(_settings);
+        try
+        {
+            var problems = new List<(Account Account, string What)>();
+            foreach (var a in _accounts.ToList())
+            {
+                if (_closing) return;
+                var wasExpired = a.Status == "Login expired";
+                var wasBanned = a.IsBanned;
+                var status = a.Status;
+                await VerifyAsync(a);
+                if (a.Status is "Logged in" or "Couldn't check") a.Status = status; // keep "Running" etc.
+
+                if (a.Status == "Login expired" && !wasExpired) problems.Add((a, "login expired"));
+                else if (a.IsBanned && !wasBanned) problems.Add((a, a.BanStatus == "Terminated" ? "terminated" : "banned"));
+                await Task.Delay(1000); // go easy on Roblox
+            }
+            Save();
+            ActivityLog.Add(ActivityType.Info, problems.Count == 0
+                ? $"Regular check: all {_accounts.Count} login(s) are fine."
+                : $"Regular check found {problems.Count} problem(s).");
+            if (problems.Count > 0) ShowAccountAlert(problems);
+        }
+        finally
+        {
+            _checkingLogins = false;
+        }
+    }
+
+    private List<Account> _alertAccounts = new();
+
+    private void ShowAccountAlert(List<(Account Account, string What)> problems)
+    {
+        _alertAccounts = problems.Select(p => p.Account).ToList();
+        AlertText.Text = "⚠  " + string.Join("; ", problems.Select(p => $"{p.Account.Label}: {p.What}")) +
+                         (problems.Any(p => p.What == "login expired") ? ".  Right-click → Log in again to fix an expired login." : ".");
+        AlertBanner.Visibility = Visibility.Visible;
+        try { Native.FlashTaskbar(new System.Windows.Interop.WindowInteropHelper(this).Handle); }
+        catch (Exception) { }
+    }
+
+    private void OnAlertShowClick(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Text = "";
+        if (_groupFilter != null) GroupFilter.SelectedItem = AllAccountsItem;
+        AccountList.SelectedItems.Clear();
+        foreach (var a in _alertAccounts.Where(_accounts.Contains)) AccountList.SelectedItems.Add(a);
+        if (_alertAccounts.FirstOrDefault() is { } first) AccountList.ScrollIntoView(first);
+        AlertBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnAlertDismissClick(object sender, RoutedEventArgs e) => AlertBanner.Visibility = Visibility.Collapsed;
 
     // ----- Updates -----
 
@@ -1929,7 +2099,7 @@ public partial class MainWindow : Window
             var ban = await RobloxApi.GetModerationAsync(a.Cookie);
             if (ban != null)
             {
-                if (a.BanStatus != ban) ActivityLog.Add(ActivityType.Error, $"Account is banned: {ban}.", a);
+                if (a.BanStatus != ban) ActivityLog.Add(ActivityType.Banned, $"Account is banned: {ban}.", a);
                 a.BanStatus = ban;
                 a.Status = "Banned";
             }
@@ -1940,7 +2110,7 @@ public partial class MainWindow : Window
             // A terminated account's login stops working too; tell the two apart.
             if (await RobloxApi.IsTerminatedAsync(a.UserId) == true)
             {
-                if (a.BanStatus != "Terminated") ActivityLog.Add(ActivityType.Error, "Account is terminated (permanently banned).", a);
+                if (a.BanStatus != "Terminated") ActivityLog.Add(ActivityType.Banned, "Account is terminated (permanently banned).", a);
                 a.BanStatus = "Terminated";
                 a.Status = "Terminated";
                 return;
