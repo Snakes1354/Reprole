@@ -1,0 +1,27 @@
+<Window x:Class="Reprole.Views.RestoreBackupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Restore automatic backup" Width="480" Height="400" MinHeight="260"
+        WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="13" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}">
+    <DockPanel Margin="16">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10"
+                   Text="Reprole keeps a copy of your saved accounts every day (the last 7 days). Pick one to go back to how your accounts were then. Your current accounts are kept as a backup too, so you can undo this."/>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Cancel" IsCancel="True" Width="90" Margin="0,0,8,0" HorizontalContentAlignment="Center"/>
+            <Button x:Name="RestoreButton" Content="Restore" IsDefault="True" Width="90" IsEnabled="False"
+                    Style="{StaticResource PrimaryButton}" HorizontalContentAlignment="Center" Click="OnRestoreClick"/>
+        </StackPanel>
+        <ListBox x:Name="List" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}"
+                 Foreground="{DynamicResource Text}" SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnDoubleClick">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="4,4">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

@@ -11,6 +11,12 @@ public sealed class AppSettings
     /// <summary>Check every saved login (and load Robux) when Reprole starts.</summary>
     public bool CheckLoginsOnStartup { get; set; } = true;
 
+    /// <summary>Check every login and ban status in the background this often (0 = never).</summary>
+    public int LoginCheckHours { get; set; } = 6;
+
+    /// <summary>When logins were last checked.</summary>
+    public DateTime LastLoginCheck { get; set; }
+
     // ----- Performance -----
 
     /// <summary>Turn down Roblox clients you aren't using (only while 2+ clients are running).</summary>
@@ -42,8 +48,55 @@ public sealed class AppSettings
     /// <summary>Reopen a client for the same account and game if it crashes.</summary>
     public bool AutoRelaunchOnCrash { get; set; } = true;
 
+    /// <summary>Close and relaunch a client whose window has been "Not responding" for <see cref="FrozenSeconds"/>.</summary>
+    public bool RestartFrozenClients { get; set; } = true;
+
+    /// <summary>How long a client must be frozen before it's restarted.</summary>
+    public int FrozenSeconds { get; set; } = 60;
+
+    /// <summary>Close and retry a client that still hasn't got into its game after <see cref="StuckMinutes"/>.</summary>
+    public bool RestartStuckClients { get; set; } = true;
+
+    /// <summary>How long a client may take to get into its game before it counts as stuck.</summary>
+    public int StuckMinutes { get; set; } = 3;
+
     /// <summary>Reopen a client in the same game when it gets disconnected (detected from Roblox's logs).</summary>
     public bool AutoRejoinOnDisconnect { get; set; } = true;
+
+    /// <summary>
+    /// Minimize the other Roblox clients when you switch to one (while 2+ are running). Off by
+    /// default: it stops you having several clients on screen at once.
+    /// </summary>
+    public bool AutoMinimizeBackground { get; set; }
+
+    /// <summary>Reprole's highlight colour (a name from ThemeManager.Accents).</summary>
+    public string AccentColor { get; set; } = "Blue";
+
+    /// <summary>Whether the getting started guide has been shown (it opens by itself once).</summary>
+    public bool SeenGuide { get; set; }
+
+    /// <summary>Tile the Roblox windows side by side after launching accounts.</summary>
+    public bool AutoArrangeOnLaunch { get; set; } = true;
+
+    /// <summary>Show the account's name in the corner of each Roblox window.</summary>
+    public bool ShowNameTags { get; set; } = true;
+
+    /// <summary>For one-off changes to saved settings when Reprole updates.</summary>
+    public int SettingsVersion { get; set; }
+
+    // ----- Anti-AFK -----
+
+    /// <summary>Press a key in idle clients every few minutes so Roblox doesn't kick them after 20 minutes.</summary>
+    public bool AntiAfkEnabled { get; set; } = true;
+
+    /// <summary>Minutes between key presses (1–19).</summary>
+    public int AntiAfkIntervalMinutes { get; set; } = 10;
+
+    /// <summary>"Quiet" (no focus change) or "Reliable" (briefly focuses each window).</summary>
+    public string AntiAfkMethod { get; set; } = "Quiet";
+
+    /// <summary>"Space" (jump) or "Right" (turn camera).</summary>
+    public string AntiAfkKey { get; set; } = "Space";
 
     // ----- Appearance -----
 
@@ -65,8 +118,50 @@ public sealed class AppSettings
     /// <summary>Check GitHub for a newer version of Reprole on startup.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    /// <summary>Download and install new versions automatically (Reprole restarts; clients keep running).</summary>
+    public bool AutoInstallUpdates { get; set; } = true;
+
+    // ----- Security -----
+
+    /// <summary>Lock Reprole after this many minutes without using the PC (0 = never). Needs a master password.</summary>
+    public int AutoLockMinutes { get; set; }
+
+    /// <summary>The one-time "set a master password?" question has been asked.</summary>
+    public bool OfferedMasterPassword { get; set; }
+
+    // ----- Joining -----
+
+    /// <summary>Favourite games, shown as one-click buttons above the Game box.</summary>
+    public List<GameInfo> FavoriteGames { get; set; } = new();
+
+    /// <summary>Accounts picked last time Join was used with nothing selected.</summary>
+    public List<long> LastJoinAccountIds { get; set; } = new();
+
+    /// <summary>Fill in the Game box when a Roblox game link is copied.</summary>
+    public bool FillGameFromClipboard { get; set; } = true;
+
     /// <summary>Games joined recently, newest first.</summary>
     public List<RecentPlace> RecentPlaces { get; set; } = new();
+
+    /// <summary>Put every account that joins together into the same server.</summary>
+    public bool SameServerForAll { get; set; }
+
+    // ----- Low graphics for alts -----
+
+    /// <summary>Frame rate cap for accounts marked "low graphics" (0 = don't change).</summary>
+    public int AltFpsCap { get; set; } = 30;
+
+    /// <summary>The user's own Roblox graphics settings, put back for accounts that aren't alts.</summary>
+    public Dictionary<string, string>? NormalGraphics { get; set; }
+
+    /// <summary>The graphics values Reprole last wrote (null when the file has the user's own).</summary>
+    public Dictionary<string, string>? LastWrittenGraphics { get; set; }
+
+    /// <summary>The main account that "follow main" accounts follow (0 = none).</summary>
+    public long MainAccountId { get; set; }
+
+    /// <summary>The version that ran last time, to show what's new after an update.</summary>
+    public string LastRunVersion { get; set; } = "";
 }
 
 public sealed class RecentPlace
@@ -75,4 +170,7 @@ public sealed class RecentPlace
     public string Input { get; set; } = "";
 
     public string Name { get; set; } = "";
+
+    /// <summary>The place joined (0 if not known).</summary>
+    public long PlaceId { get; set; }
 }

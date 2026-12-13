@@ -12,7 +12,7 @@ namespace Reprole.Services;
 /// </summary>
 public static class Backup
 {
-    private const int Iterations = 300_000;
+    private const int Iterations = 600_000;
 
     private sealed record BackupFile(int Version, int Iterations, string Salt, string Nonce, string Tag, string Data);
 

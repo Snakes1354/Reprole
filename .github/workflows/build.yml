@@ -46,4 +46,8 @@ jobs:
             Write-Host "Release $tag already exists; nothing to do."
             exit 0
           }
-          gh release create $tag publish/Reprole.exe --target $env:GITHUB_SHA --title "Reprole $version" --generate-notes
+          # SHA-256 fingerprint that Reprole's auto-updater checks before installing.
+          $hash = (Get-FileHash publish/Reprole.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          [System.IO.File]::WriteAllText("publish/Reprole.exe.sha256", "$hash  Reprole.exe")
+          Write-Host "SHA-256: $hash"
+          gh release create $tag publish/Reprole.exe publish/Reprole.exe.sha256 --target $env:GITHUB_SHA --title "Reprole $version" --generate-notes

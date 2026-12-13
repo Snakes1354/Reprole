@@ -27,6 +27,7 @@
                 <ComboBoxItem Content="Disconnects" Tag="Disconnect"/>
                 <ComboBoxItem Content="Relaunches" Tag="Relaunch"/>
                 <ComboBoxItem Content="Expired logins" Tag="LoginExpired"/>
+                <ComboBoxItem Content="Bans" Tag="Banned"/>
                 <ComboBoxItem Content="Errors" Tag="Error"/>
                 <ComboBoxItem Content="Info" Tag="Info"/>
             </ComboBox>

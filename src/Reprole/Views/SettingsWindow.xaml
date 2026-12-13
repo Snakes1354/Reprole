@@ -36,6 +36,10 @@
                         <ComboBoxItem Content="Dark" Tag="Dark"/>
                     </ComboBox>
                 </DockPanel>
+                <DockPanel Margin="0,-6,0,16">
+                    <TextBlock Text="Colour" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <WrapPanel x:Name="AccentSwatches" VerticalAlignment="Center"/>
+                </DockPanel>
 
                 <TextBlock Text="LAUNCHING" Style="{StaticResource Section}"/>
                 <DockPanel Margin="0,0,0,4">
@@ -48,7 +52,20 @@
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12"
                            Text="Raise this if clients fail to open when you launch several accounts at once."/>
                 <CheckBox x:Name="CheckOnStartup" Content="Check logins and load Robux when Reprole starts"
-                          Margin="0,0,0,16"/>
+                          Margin="0,0,0,6"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="Check logins and bans every" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox x:Name="LoginCheckBox" Width="130" Height="30"
+                              ToolTip="In the background. If a login expires or an account gets banned, Reprole shows an alert (and tells Discord if that's set up).">
+                        <ComboBoxItem Content="Never" Tag="0"/>
+                        <ComboBoxItem Content="3 hours" Tag="3"/>
+                        <ComboBoxItem Content="6 hours" Tag="6"/>
+                        <ComboBoxItem Content="12 hours" Tag="12"/>
+                        <ComboBoxItem Content="24 hours" Tag="24"/>
+                    </ComboBox>
+                </StackPanel>
+                <CheckBox x:Name="ClipboardBox" Content="Fill in Roblox game links I copy" Margin="0,0,0,16"
+                          ToolTip="When you copy a game link and switch to Reprole, it's put in the Game box for you"/>
 
                 <TextBlock Text="PERFORMANCE" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="OptimizeBox" Content="Turn down the Roblox clients I'm not using" FontWeight="SemiBold"
@@ -71,13 +88,82 @@
                                Text="Strongest option. A hard cap as a share of your whole CPU. Try 10–20 % on slower PCs. Too low and background clients can freeze."/>
                 </StackPanel>
 
+                <TextBlock Text="LOW GRAPHICS FOR ALTS" Style="{StaticResource Section}"/>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
+                           Text="Right-click accounts → Low graphics (alt). They launch with Roblox's lowest graphics quality; your other accounts keep your own settings."/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                    <TextBlock Text="Frame rate cap for alts" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox x:Name="AltFpsBox" Width="150" Height="30">
+                        <ComboBoxItem Content="Don't change" Tag="0"/>
+                        <ComboBoxItem Content="30 FPS" Tag="30"/>
+                        <ComboBoxItem Content="60 FPS" Tag="60"/>
+                    </ComboBox>
+                </StackPanel>
+
                 <TextBlock Text="ROBLOX WINDOWS" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="NameWindowsBox" Content="Name each Roblox window after its account" Margin="0,0,0,6"/>
+                <CheckBox x:Name="NameTagsBox" Content="Show a name tag in the corner of each Roblox window" Margin="0,0,0,6"
+                          ToolTip="A small label with the account's name, so you can tell windows apart even in full screen. Clicks go through it."/>
+                <CheckBox x:Name="AutoArrangeBox" Content="Arrange the windows side by side after launching" Margin="0,0,0,6"
+                          ToolTip="Like clicking Arrange in grid once the new windows have opened (when 2 or more are open)"/>
                 <CheckBox x:Name="MuteBox" Content="Mute the clients I'm not using" Margin="0,0,0,6"/>
                 <CheckBox x:Name="RelaunchBox" Content="Relaunch a client automatically if it crashes" Margin="0,0,0,6"/>
-                <CheckBox x:Name="RejoinBox" Content="Rejoin automatically if a client gets disconnected" Margin="0,0,0,4"/>
+                <CheckBox x:Name="RejoinBox" Content="Rejoin automatically if a client gets disconnected" Margin="0,0,0,6"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <CheckBox x:Name="StuckBox" Content="Try again if a client hasn't got into its game after" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="StuckTimeBox" Width="100" Height="28" Margin="8,0,0,0"
+                              IsEnabled="{Binding IsChecked, ElementName=StuckBox}">
+                        <ComboBoxItem Content="2 minutes" Tag="2"/>
+                        <ComboBoxItem Content="3 minutes" Tag="3"/>
+                        <ComboBoxItem Content="5 minutes" Tag="5"/>
+                        <ComboBoxItem Content="10 minutes" Tag="10"/>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <CheckBox x:Name="FrozenBox" Content="Restart a client that's frozen (Not responding) for" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="FrozenTimeBox" Width="100" Height="28" Margin="8,0,0,0"
+                              IsEnabled="{Binding IsChecked, ElementName=FrozenBox}">
+                        <ComboBoxItem Content="30 seconds" Tag="30"/>
+                        <ComboBoxItem Content="1 minute" Tag="60"/>
+                        <ComboBoxItem Content="2 minutes" Tag="120"/>
+                        <ComboBoxItem Content="5 minutes" Tag="300"/>
+                    </ComboBox>
+                </StackPanel>
                 <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,16"
-                           Text="Reopens the same account in the same game. Closing a client yourself won't relaunch it. At most 3 relaunches per account every 10 minutes. Disconnects are detected from Roblox's log files."/>
+                           Text="Reopens the same account in the same game. Closing a client yourself won't relaunch it. At most 3 relaunches per account every 10 minutes. Disconnects are detected from Roblox's log files. Big games can freeze for a few seconds while loading, so frozen clients are only restarted after the time you pick. Stuck joining only applies to clients sent into a game (not ones opened on the home screen)."/>
+
+                <CheckBox x:Name="MinimizeBox" Content="Minimize the other clients when I switch to one" Margin="0,0,0,4"/>
+                <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,16"
+                           Text="Saves GPU, but only the client you're using stays on screen, so leave it off to play several side by side. Arrange in grid turns it off."/>
+
+                <TextBlock Text="ANTI-AFK" Style="{StaticResource Section}"/>
+                <CheckBox x:Name="AntiAfkBox" Content="Stop Roblox kicking idle clients after 20 minutes" FontWeight="SemiBold"
+                          Margin="0,0,0,8" Click="OnAntiAfkClick"/>
+                <StackPanel x:Name="AntiAfkOptions" Margin="20,0,0,0">
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock x:Name="AfkLabel" DockPanel.Dock="Right" Width="50" TextAlignment="Right"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="Press a key every" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Slider x:Name="AfkSlider" Minimum="1" Maximum="19" IsSnapToTickEnabled="True" TickFrequency="1"
+                                VerticalAlignment="Center" ValueChanged="OnAfkChanged"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="Key" VerticalAlignment="Center" Width="60"/>
+                        <ComboBox x:Name="AfkKeyBox" Width="230" Height="30" HorizontalAlignment="Left">
+                            <ComboBoxItem Content="Space (jump)" Tag="Space"/>
+                            <ComboBoxItem Content="Right arrow (turn camera)" Tag="Right"/>
+                        </ComboBox>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock Text="Method" VerticalAlignment="Center" Width="60"/>
+                        <ComboBox x:Name="AfkMethodBox" Width="230" Height="30" HorizontalAlignment="Left">
+                            <ComboBoxItem Content="Quiet (no window switching)" Tag="Quiet"/>
+                            <ComboBoxItem Content="Reliable (flicks to each window)" Tag="Reliable"/>
+                        </ComboBox>
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,16"
+                               Text="The client you're playing is skipped. If idle clients still get kicked, switch to Reliable: it briefly brings each idle window forward to press the key, then switches back (it waits while you're typing)."/>
+                </StackPanel>
 
                 <TextBlock Text="DISCORD NOTIFICATIONS" Style="{StaticResource Section}"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,6"
@@ -89,20 +175,52 @@
                 </DockPanel>
                 <CheckBox x:Name="NotifyCrashBox" Content="When a client crashes or is relaunched" Margin="0,0,0,6"/>
                 <CheckBox x:Name="NotifyDisconnectBox" Content="When a client gets disconnected" Margin="0,0,0,6"/>
-                <CheckBox x:Name="NotifyExpiredBox" Content="When a saved login expires" Margin="0,0,0,16"/>
+                <CheckBox x:Name="NotifyExpiredBox" Content="When a saved login expires or an account gets banned" Margin="0,0,0,16"/>
 
                 <TextBlock Text="OTHER" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="PresenceBox" Content="Show each account's online status" Margin="0,0,0,6"/>
-                <CheckBox x:Name="UpdatesBox" Content="Tell me when a new version of Reprole is out" Margin="0,0,0,16"/>
+
+                <TextBlock Text="UPDATES" Style="{StaticResource Section}"/>
+                <CheckBox x:Name="UpdatesBox" Content="Check for new versions of Reprole (on start and every 30 minutes)" Margin="0,0,0,6"/>
+                <CheckBox x:Name="AutoUpdateBox" Content="Install updates automatically" Margin="0,0,0,6"
+                          IsEnabled="{Binding IsChecked, ElementName=UpdatesBox}"
+                          ToolTip="Reprole downloads the new version, checks its SHA-256 fingerprint, and restarts. Your Roblox clients keep running."/>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,16">
+                    <Button x:Name="CheckUpdateButton" Content="Check for updates now" Margin="0,0,8,0" Click="OnCheckUpdateClick"/>
+                    <Button Content="What's new" Margin="0,0,8,0" Click="OnWhatsNewClick"/>
+                    <Button Content="Getting started" Margin="0,0,10,0" Click="OnGuideClick"
+                            ToolTip="A short guide to adding accounts, launching and arranging windows"/>
+                    <TextBlock x:Name="UpdateResultText" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="190"/>
+                </StackPanel>
+
+                <TextBlock Text="SECURITY" Style="{StaticResource Section}"/>
+                <TextBlock x:Name="SecurityText" Style="{StaticResource Hint}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button x:Name="SetPasswordButton" Content="Set master password…" Margin="0,0,8,0" Click="OnSetPasswordClick"/>
+                    <Button x:Name="ChangePasswordButton" Content="Change…" Margin="0,0,8,0" Click="OnChangePasswordClick"/>
+                    <Button x:Name="RemovePasswordButton" Content="Remove…" Margin="0" Click="OnRemovePasswordClick"/>
+                </StackPanel>
+                <StackPanel x:Name="AutoLockPanel" Orientation="Horizontal" Margin="0,0,0,16">
+                    <TextBlock Text="Lock Reprole after" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox x:Name="AutoLockBox" Width="190" Height="30"
+                              ToolTip="Hides Reprole until your master password is typed. Roblox windows, anti-AFK and auto-relaunch keep working.">
+                        <ComboBoxItem Content="Never" Tag="0"/>
+                        <ComboBoxItem Content="5 minutes away" Tag="5"/>
+                        <ComboBoxItem Content="15 minutes away" Tag="15"/>
+                        <ComboBoxItem Content="30 minutes away" Tag="30"/>
+                        <ComboBoxItem Content="1 hour away" Tag="60"/>
+                    </ComboBox>
+                </StackPanel>
 
                 <TextBlock Text="BACKUP" Style="{StaticResource Section}"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
-                           Text="Saved accounts only open on this PC. Export a password-protected backup to move them to another PC, then import it there."/>
-                <StackPanel Orientation="Horizontal">
-                    <Button Content="Export backup…" Margin="0,0,8,0" Click="OnExportClick"/>
-                    <Button Content="Import backup…" Margin="0,0,8,0" Click="OnImportClick"/>
-                    <Button Content="Open data folder" Margin="0" Click="OnOpenFolderClick"/>
-                </StackPanel>
+                           Text="Saved accounts only open on this PC. Export a password-protected backup to move them to another PC, then import it there. Reprole also keeps an automatic copy every day (the last 7 days) that you can go back to."/>
+                <WrapPanel>
+                    <Button Content="Restore automatic backup…" Margin="0,0,8,8" Click="OnRestoreBackupClick"/>
+                    <Button Content="Export backup…" Margin="0,0,8,8" Click="OnExportClick"/>
+                    <Button Content="Import backup…" Margin="0,0,8,8" Click="OnImportClick"/>
+                    <Button Content="Open data folder" Margin="0,0,0,8" Click="OnOpenFolderClick"/>
+                </WrapPanel>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

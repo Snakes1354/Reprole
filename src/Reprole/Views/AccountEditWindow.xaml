@@ -31,15 +31,36 @@
     <StackPanel Margin="18">
         <TextBlock x:Name="Header" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12"/>
 
-        <TextBlock Text="Nickname" Margin="0,0,0,4"/>
-        <TextBox x:Name="AliasBox" Padding="6,5" Margin="0,0,0,12"/>
+        <StackPanel x:Name="AliasPanel">
+            <TextBlock Text="Nickname" Margin="0,0,0,4"/>
+            <TextBox x:Name="AliasBox" Padding="6,5" Margin="0,0,0,12"/>
+        </StackPanel>
 
         <TextBlock Text="Note" Margin="0,0,0,4"/>
-        <TextBox x:Name="NoteBox" Padding="6,5" Margin="0,0,0,12" Height="70" TextWrapping="Wrap"
+        <TextBox x:Name="NoteBox" Padding="6,5" Margin="0,0,0,2" Height="70" TextWrapping="Wrap"
                  AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+        <TextBlock x:Name="NoteHint" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap"
+                   Visibility="Collapsed" Text="These accounts have different notes. Type here to give them all the same note, or leave it empty to keep each one's."/>
+        <Border Height="10"/>
 
         <TextBlock Text="Colour tag" Margin="0,0,0,6"/>
-        <WrapPanel x:Name="Swatches" Margin="0,0,0,18"/>
+        <WrapPanel x:Name="Swatches" Margin="0,0,0,2"/>
+        <TextBlock x:Name="ColorHint" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap"
+                   Visibility="Collapsed" Text="Different colours now. Pick one to give them all the same colour."/>
+        <Border Height="12"/>
+
+        <TextBlock Text="Launch order" Margin="0,0,0,4"/>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+            <TextBox x:Name="OrderBox" Width="60" Padding="6,5" MaxLength="3" HorizontalContentAlignment="Center"/>
+            <CheckBox x:Name="NumberBox" Content="Number them 1, 2, 3… in list order" Margin="12,0,0,0"
+                      VerticalAlignment="Center" Visibility="Collapsed"/>
+        </StackPanel>
+        <TextBlock x:Name="OrderHint" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
+                   Text="When you launch several accounts, number 1 opens first, then 2, and so on. Accounts without a number open after them. Leave it empty for no number."/>
+
+        <TextBlock x:Name="GroupsHint" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,14"
+                   Visibility="Collapsed" Text="To add these accounts to a group, right-click them → Groups."/>
+        <Border Height="6"/>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Cancel" IsCancel="True" Width="90" Margin="0,0,8,0" HorizontalContentAlignment="Center"/>

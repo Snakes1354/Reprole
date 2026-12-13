@@ -44,7 +44,7 @@ public partial class ActivityWindow : Window
         if (kind == "Problems")
         {
             if (entry.Kind is not (ActivityType.Crash or ActivityType.Disconnect
-                or ActivityType.LoginExpired or ActivityType.Error))
+                or ActivityType.LoginExpired or ActivityType.Banned or ActivityType.Error))
                 return false;
         }
         else if (kind != "All" && entry.Kind.ToString() != kind)

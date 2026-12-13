@@ -18,7 +18,7 @@ public sealed class InvalidCookieException : Exception
 }
 
 /// <summary>The Roblox web endpoints Reprole uses.</summary>
-public static class RobloxApi
+public static partial class RobloxApi
 {
     private static readonly HttpClient Http = new(new HttpClientHandler { UseCookies = false })
     {
@@ -135,24 +135,40 @@ public static class RobloxApi
     }
 
     /// <summary>Headshot image URLs, keyed by user ID.</summary>
-    public static async Task<Dictionary<long, string>> GetAvatarUrlsAsync(IEnumerable<long> userIds)
+    public static async Task<Dictionary<long, string>> GetAvatarUrlsAsync(IEnumerable<long> userIds, int size = 48)
     {
         var result = new Dictionary<long, string>();
         foreach (var batch in userIds.Distinct().Chunk(100))
         {
             var url = "https://thumbnails.roblox.com/v1/users/avatar-headshot" +
-                      $"?userIds={string.Join(',', batch)}&size=48x48&format=Png&isCircular=false";
+                      $"?userIds={string.Join(',', batch)}&size={size}x{size}&format=Png&isCircular=false";
             using var req = NewRequest(HttpMethod.Get, url, null);
             using var res = await Http.SendAsync(req);
             if (!res.IsSuccessStatusCode) continue;
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
             foreach (var item in doc.RootElement.GetProperty("data").EnumerateArray())
             {
-                if (item.TryGetProperty("imageUrl", out var img) && img.ValueKind == JsonValueKind.String)
+                // "Pending" pictures are still being made by Roblox; ask again later.
+                if (item.TryGetProperty("state", out var state) && state.GetString() is { } st && st != "Completed") continue;
+                if (item.TryGetProperty("imageUrl", out var img) && img.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrEmpty(img.GetString()))
                     result[item.GetProperty("targetId").GetInt64()] = img.GetString()!;
             }
         }
         return result;
+    }
+
+    /// <summary>Downloads a picture from Roblox's image servers (https *.rbxcdn.com only, at most 2 MB).</summary>
+    public static async Task<byte[]?> DownloadImageAsync(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            !uri.Host.EndsWith(".rbxcdn.com", StringComparison.OrdinalIgnoreCase))
+            return null;
+        using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+        using var res = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
+        if (!res.IsSuccessStatusCode || res.Content.Headers.ContentLength > 2_000_000) return null;
+        var bytes = await res.Content.ReadAsByteArrayAsync();
+        return bytes.Length is > 0 and <= 2_000_000 ? bytes : null;
     }
 
     /// <summary>The name of the game a place belongs to, or null if it can't be found.</summary>

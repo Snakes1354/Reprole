@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using System.Windows.Media;
 
 namespace Reprole.Models;
 
@@ -17,6 +18,7 @@ public sealed class Account : INotifyPropertyChanged
     private string _note = "";
     private string _color = "";
     private DateTime? _sessionStart;
+    private string _banStatus = "";
     private int _presenceType = -1;
     private string _presenceText = "";
 
@@ -50,6 +52,115 @@ public sealed class Account : INotifyPropertyChanged
 
     [JsonIgnore]
     public bool HasNote => !string.IsNullOrWhiteSpace(Note);
+
+    private List<string> _groups = new();
+    private bool _lowGraphics;
+
+    /// <summary>Account groups this account is in (like "Farm alts").</summary>
+    public List<string> Groups
+    {
+        get => _groups;
+        set { _groups = value ?? new(); OnChanged(); OnChanged(nameof(GroupsText)); OnChanged(nameof(HasGroups)); }
+    }
+
+    [JsonIgnore]
+    public string GroupsText => string.Join(", ", _groups);
+
+    [JsonIgnore]
+    public bool HasGroups => _groups.Count > 0;
+
+    /// <summary>Launch this account with Roblox's lowest graphics settings.</summary>
+    public bool LowGraphics
+    {
+        get => _lowGraphics;
+        set { _lowGraphics = value; OnChanged(); OnChanged(nameof(HasFpsCap)); }
+    }
+
+    private bool _pinOnTop;
+    private int _fpsCap;
+    private bool _followMain;
+    private bool _isMain;
+
+    private int _launchOrder;
+
+    /// <summary>
+    /// Position in multi-account launches (1 opens first). 0 = no number: these open after the
+    /// numbered ones, in list order.
+    /// </summary>
+    public int LaunchOrder
+    {
+        get => _launchOrder;
+        set { _launchOrder = Math.Max(0, value); OnChanged(); OnChanged(nameof(HasLaunchOrder)); OnChanged(nameof(LaunchOrderText)); }
+    }
+
+    [JsonIgnore] public bool HasLaunchOrder => _launchOrder > 0;
+    [JsonIgnore] public string LaunchOrderText => $"#{_launchOrder}";
+
+    /// <summary>Keep this account's Roblox window above other windows.</summary>
+    public bool PinOnTop
+    {
+        get => _pinOnTop;
+        set { _pinOnTop = value; OnChanged(); }
+    }
+
+    /// <summary>Frame rate cap to launch with (0 = don't change). Low-graphics alts use the alt cap instead.</summary>
+    public int FpsCap
+    {
+        get => _fpsCap;
+        set { _fpsCap = value; OnChanged(); OnChanged(nameof(HasFpsCap)); OnChanged(nameof(FpsCapText)); }
+    }
+
+    [JsonIgnore] public bool HasFpsCap => _fpsCap > 0 && !_lowGraphics;
+    [JsonIgnore] public string FpsCapText => $"{_fpsCap} FPS";
+
+    /// <summary>Automatically join whatever server the main account joins.</summary>
+    public bool FollowMain
+    {
+        get => _followMain;
+        set { _followMain = value; OnChanged(); }
+    }
+
+    /// <summary>This is the main account (saved in settings, set by the main window).</summary>
+    [JsonIgnore]
+    public bool IsMain
+    {
+        get => _isMain;
+        set { _isMain = value; OnChanged(); }
+    }
+
+    // ----- Which server it's in (shown in the Server column) -----
+
+    private string _serverText = "";
+    private string _serverTooltip = "";
+    private string _serverColor = "Transparent";
+
+    [JsonIgnore] public string? ServerJobId { get; set; }
+    [JsonIgnore] public long ServerPlaceId { get; set; }
+
+    [JsonIgnore]
+    public string ServerText
+    {
+        get => _serverText;
+        set { _serverText = value; OnChanged(); }
+    }
+
+    [JsonIgnore]
+    public string ServerTooltip
+    {
+        get => _serverTooltip;
+        set { _serverTooltip = value; OnChanged(); }
+    }
+
+    /// <summary>Accounts in the same server share a colour.</summary>
+    [JsonIgnore]
+    public string ServerColor
+    {
+        get => _serverColor;
+        set { _serverColor = value; OnChanged(); }
+    }
+
+    public void SetGroups(IEnumerable<string> groups) =>
+        Groups = groups.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Colour tag as a hex colour ("#E5484D"), or empty for none.</summary>
     public string Color
@@ -133,7 +244,7 @@ public sealed class Account : INotifyPropertyChanged
                          : Username;
 
     [JsonIgnore]
-    public string SearchText => $"{Alias} {DisplayName} {Username} {UserId} {Note}";
+    public string SearchText => $"{Alias} {DisplayName} {Username} {UserId} {Note} {GroupsText}";
 
     [JsonIgnore]
     public string LastLaunchedText => LastLaunched?.ToString("g") ?? "Never";
@@ -154,6 +265,33 @@ public sealed class Account : INotifyPropertyChanged
         set { _avatarUrl = value; OnChanged(); }
     }
 
+    private ImageSource? _avatarImage;
+
+    /// <summary>Headshot picture, from the local cache or freshly downloaded (not saved).</summary>
+    [JsonIgnore]
+    public ImageSource? AvatarImage
+    {
+        get => _avatarImage;
+        set { _avatarImage = value; OnChanged(); OnChanged(nameof(HasAvatar)); OnChanged(nameof(HasNoAvatar)); }
+    }
+
+    [JsonIgnore] public bool HasAvatar => _avatarImage != null;
+    [JsonIgnore] public bool HasNoAvatar => _avatarImage == null;
+
+    /// <summary>First letter of the name, shown when there's no picture.</summary>
+    [JsonIgnore]
+    public string Initial
+    {
+        get
+        {
+            var label = Label.TrimStart();
+            return label.Length == 0 ? "?" : char.ToUpperInvariant(label[0]).ToString();
+        }
+    }
+
+    /// <summary>When the account was removed (it stays in "Recently removed" for a while). Null for normal accounts.</summary>
+    public DateTime? RemovedAt { get; set; }
+
     /// <summary>Robux balance (loaded when the login is checked, not saved).</summary>
     [JsonIgnore]
     public long? Robux
@@ -164,6 +302,17 @@ public sealed class Account : INotifyPropertyChanged
 
     [JsonIgnore]
     public string RobuxText => Robux?.ToString("N0") ?? "—";
+
+    /// <summary>Why the account can't play: "Terminated" or a ban like "Ban 1 Day (until ...)". Empty if fine (not saved).</summary>
+    [JsonIgnore]
+    public string BanStatus
+    {
+        get => _banStatus;
+        set { _banStatus = value ?? ""; OnChanged(); OnChanged(nameof(IsBanned)); }
+    }
+
+    [JsonIgnore]
+    public bool IsBanned => !string.IsNullOrEmpty(BanStatus);
 
     /// <summary>-1 unknown, 0 offline, 1 online, 2 in game, 3 in Studio, 4 invisible (not saved).</summary>
     [JsonIgnore]
@@ -182,6 +331,9 @@ public sealed class Account : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    private void OnChanged([CallerMemberName] string? name = null) =>
+    private void OnChanged([CallerMemberName] string? name = null)
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        if (name == nameof(Label)) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Initial)));
+    }
 }
