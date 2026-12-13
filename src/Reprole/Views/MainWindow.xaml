@@ -4,7 +4,8 @@
         Title="Reprole" Width="1200" Height="720" MinWidth="880" MinHeight="500"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13"
         Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Text}"
-        Loaded="OnLoaded" Closed="OnClosed">
+        Loaded="OnLoaded" Closed="OnClosed" Activated="OnWindowActivated"
+        AllowDrop="True" DragOver="OnWindowDragOver" Drop="OnWindowDrop">
     <Window.Resources>
         <Style x:Key="SectionLabel" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -53,34 +54,78 @@
         <!-- Join a game -->
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}"
                 BorderThickness="0,1,0,0" Padding="14,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="200"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="Game" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold"/>
-                <ComboBox x:Name="GameBox" Grid.Column="1" IsEditable="True" Height="32"
-                          TextSearch.TextPath="Input"
-                          ToolTip="A Place ID, a game link, a private server link, or a roblox.com/share link">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel>
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding Input}" Foreground="{DynamicResource Muted}" FontSize="11"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock Grid.Column="2" Text="Server ID" VerticalAlignment="Center" Margin="12,0,8,0"
-                           Foreground="{DynamicResource Muted}"/>
-                <TextBox x:Name="JobIdBox" Grid.Column="3" Padding="6,5" VerticalContentAlignment="Center"
-                         ToolTip="Optional: the JobId of a specific server to join"/>
-                <Button x:Name="JoinButton" Grid.Column="4" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0"
-                        Content="Join with selected" Click="OnJoinClick"/>
-            </Grid>
+            <StackPanel>
+                <!-- Favourite games: one click joins -->
+                <DockPanel x:Name="FavoritesRow" Margin="0,0,0,8" Visibility="Collapsed">
+                    <TextBlock Text="★" Foreground="#EAB308" FontSize="15" VerticalAlignment="Center" Margin="2,0,10,0"
+                               ToolTip="Favourite games: click one to join"/>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="FavoritesBar">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Margin="0,0,8,0" Padding="4,4,12,4" Click="OnFavoriteGameClick"
+                                            ToolTip="{Binding Name, StringFormat='Join {0}'}">
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Remove from favourites" Click="OnRemoveFavoriteClick"/>
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="28" Height="28" CornerRadius="5" Background="{DynamicResource AvatarBg}"
+                                                    Margin="0,0,8,0" ClipToBounds="True">
+                                                <Image Source="{Binding IconUrl, TargetNullValue={x:Null}}" Stretch="UniformToFill"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" MaxWidth="160"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="170"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Game" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold"/>
+                    <ComboBox x:Name="GameBox" Grid.Column="1" IsEditable="True" Height="32"
+                              TextSearch.TextPath="Input" PreviewKeyDown="OnGameBoxKeyDown"
+                              ToolTip="A game name, Place ID, game link, private server link or roblox.com/share link. Press Enter to join.">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Input}" Foreground="{DynamicResource Muted}" FontSize="11"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Grid.Column="2" Content="☆" Margin="6,0,0,0" Padding="10,5" FontSize="14"
+                            Foreground="#EAB308" HorizontalContentAlignment="Center" Click="OnAddFavoriteClick"
+                            ToolTip="Add this game to the favourites bar"/>
+                    <Button Grid.Column="3" Content="🔍  Find game" Margin="6,0,0,0" Padding="12,6" Click="OnFindGameClick"
+                            ToolTip="Search for a game by name"/>
+                    <TextBlock Grid.Column="4" Text="Server ID" VerticalAlignment="Center" Margin="12,0,8,0"
+                               Foreground="{DynamicResource Muted}"/>
+                    <TextBox x:Name="JobIdBox" Grid.Column="5" Padding="6,5" VerticalContentAlignment="Center"
+                             ToolTip="Optional: the JobId of a specific server to join"/>
+                    <Button x:Name="JoinButton" Grid.Column="6" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0"
+                            Padding="16,7" Content="▶  Join…" Click="OnJoinClick"/>
+                </Grid>
+            </StackPanel>
         </Border>
 
         <!-- Actions -->

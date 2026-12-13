@@ -47,6 +47,9 @@ public partial class MainWindow : Window
     {
         _settings = Storage.LoadSettings();
         GameBox.ItemsSource = _settings.RecentPlaces.ToList();
+        FavoritesBar.ItemsSource = _favorites;
+        RefreshFavorites();
+        _ = RefreshFavoriteIconsAsync();
 
         try
         {
@@ -423,28 +426,49 @@ public partial class MainWindow : Window
         await LaunchAsync(SelectedAccounts(), target: null);
     }
 
-    private async void OnJoinClick(object sender, RoutedEventArgs e)
-    {
-        var selected = SelectedAccounts();
-        if (selected.Count == 0 || _busy) return;
+    private async void OnJoinClick(object sender, RoutedEventArgs e) =>
+        await JoinAsync(GameBox.Text.Trim(), JobIdBox.Text, gameName: null);
 
-        var input = GameBox.Text.Trim();
+    /// <summary>
+    /// Sends accounts into a game: the selected accounts, or (if none are selected) the ones
+    /// picked in a small dialog.
+    /// </summary>
+    private async Task JoinAsync(string input, string? jobId, string? gameName)
+    {
+        if (_busy) return;
+        if (_accounts.Count == 0)
+        {
+            MessageBox.Show(this, "Add an account first (Add via Roblox login).", "Join a game");
+            return;
+        }
         if (input.Length == 0)
         {
-            MessageBox.Show(this, "Type a Place ID or paste a game link in the Game box first.", "Join a game");
-            GameBox.Focus();
+            // Nothing typed: open the game finder instead.
+            await FindGameAsync();
             return;
         }
 
         JoinTarget target;
         try
         {
-            target = GameLink.Parse(input, JobIdBox.Text);
+            target = GameLink.Parse(input, jobId);
         }
-        catch (FormatException ex)
+        catch (FormatException)
         {
-            MessageBox.Show(this, ex.Message, "Join a game", MessageBoxButton.OK, MessageBoxImage.Warning);
+            // Not a link or ID: treat it as a game name to search for.
+            await FindGameAsync(input);
             return;
+        }
+
+        var selected = SelectedAccounts();
+        if (selected.Count == 0)
+        {
+            var picker = new AccountPickerWindow(_accounts, _settings.LastJoinAccountIds,
+                gameName ?? (target.PlaceId > 0 ? $"place {target.PlaceId}" : "this game")) { Owner = this };
+            if (picker.ShowDialog() != true) return;
+            selected = picker.Picked;
+            _settings.LastJoinAccountIds = selected.Select(a => a.UserId).ToList();
+            Storage.SaveSettings(_settings);
         }
 
         SetBusy(true);
@@ -464,8 +488,166 @@ public partial class MainWindow : Window
             SetBusy(false);
         }
 
-        _ = RememberPlaceAsync(input, target.PlaceId);
+        _ = RememberPlaceAsync(input, target.PlaceId, gameName);
         await LaunchAsync(selected, target);
+    }
+
+    // ----- Finding games and favourites -----
+
+    private async void OnFindGameClick(object sender, RoutedEventArgs e) => await FindGameAsync();
+
+    private async Task FindGameAsync(string? query = null)
+    {
+        var picker = new GamePickerWindow(_settings, _accounts.FirstOrDefault()?.Cookie, query) { Owner = this };
+        picker.FavoritesChanged += RefreshFavorites;
+        if (picker.ShowDialog() != true || picker.Chosen is not { } game) return;
+
+        GameBox.Text = game.JoinInput;
+        JobIdBox.Text = "";
+        await JoinAsync(game.JoinInput, null, game.PlaceId > 0 ? game.Name : null);
+    }
+
+    private async void OnFavoriteGameClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not GameInfo game) return;
+        GameBox.Text = game.JoinInput;
+        JobIdBox.Text = "";
+        await JoinAsync(game.JoinInput, null, game.Name);
+    }
+
+    private void OnRemoveFavoriteClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not GameInfo game) return;
+        _settings.FavoriteGames.Remove(game);
+        Storage.SaveSettings(_settings);
+        RefreshFavorites();
+    }
+
+    /// <summary>Adds what's in the Game box to the favourites bar.</summary>
+    private async void OnAddFavoriteClick(object sender, RoutedEventArgs e)
+    {
+        var input = GameBox.Text.Trim();
+        if (input.Length == 0)
+        {
+            await FindGameAsync();
+            return;
+        }
+
+        JoinTarget target;
+        try { target = GameLink.Parse(input); }
+        catch (FormatException)
+        {
+            await FindGameAsync(input); // a game name: search, then use ☆ there
+            return;
+        }
+
+        // Plain game links and IDs are stored as just the place; private servers and share links keep the link.
+        var keepInput = target.IsPrivateServer || target.JobId != null || target.ShareCode != null ? input : "";
+
+        try
+        {
+            if (target.PlaceId <= 0 && _accounts.FirstOrDefault() is { } first)
+                await RobloxApi.ResolveJoinTargetAsync(target, first.Cookie); // share links
+        }
+        catch (Exception) { /* keep going with what we have */ }
+
+        if (target.PlaceId <= 0)
+        {
+            MessageBox.Show(this, "Couldn't find the game for that link.", "Add to favourites");
+            return;
+        }
+        if (_settings.FavoriteGames.Any(f => f.PlaceId == target.PlaceId && f.Input == keepInput))
+        {
+            SetStatus("That game is already in your favourites.");
+            return;
+        }
+
+        var game = await RobloxApi.GetGameAsync(target.PlaceId)
+                   ?? new GameInfo { PlaceId = target.PlaceId, Name = $"Place {target.PlaceId}" };
+        game.Input = keepInput;
+        _settings.FavoriteGames.Add(game);
+        Storage.SaveSettings(_settings);
+        RefreshFavorites();
+        SetStatus($"Added {game.Name} to favourites.");
+    }
+
+    private readonly ObservableCollection<GameInfo> _favorites = new();
+
+    private void RefreshFavorites()
+    {
+        _favorites.Clear();
+        foreach (var f in _settings.FavoriteGames) _favorites.Add(f);
+        FavoritesRow.Visibility = _favorites.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Refreshes favourite icons and names (Roblox's image links expire after a while).</summary>
+    private async Task RefreshFavoriteIconsAsync()
+    {
+        if (_settings.FavoriteGames.Count == 0) return;
+        foreach (var f in _settings.FavoriteGames.Where(f => f.UniverseId == 0).ToList())
+            f.UniverseId = await RobloxApi.GetUniverseIdAsync(f.PlaceId);
+        await RobloxApi.FillGameDetailsAsync(_settings.FavoriteGames.ToList());
+        Storage.SaveSettings(_settings);
+    }
+
+    // ----- Game links from the clipboard, drag and drop, Enter -----
+
+    private string? _lastClipboard;
+
+    private void OnWindowActivated(object? sender, EventArgs e)
+    {
+        if (!_settings.FillGameFromClipboard || _busy) return;
+        string text;
+        try
+        {
+            if (!Clipboard.ContainsText()) return;
+            text = Clipboard.GetText().Trim();
+        }
+        catch (Exception) { return; } // clipboard busy
+
+        if (text == _lastClipboard || text.Length > 500) return;
+        _lastClipboard = text;
+        if (!IsGameLink(text) || GameBox.Text.Trim() == text) return;
+
+        GameBox.Text = text;
+        JobIdBox.Text = "";
+        SetStatus("Filled in the game link you copied. Click Join (or press Enter).");
+    }
+
+    private static bool IsGameLink(string text)
+    {
+        if (!text.Contains("roblox.com", StringComparison.OrdinalIgnoreCase)) return false;
+        try { GameLink.Parse(text); return true; }
+        catch (FormatException) { return false; }
+    }
+
+    private void OnWindowDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.UnicodeText) || e.Data.GetDataPresent(DataFormats.Text)
+            ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnWindowDrop(object sender, DragEventArgs e)
+    {
+        var text = (e.Data.GetData(DataFormats.UnicodeText) ?? e.Data.GetData(DataFormats.Text)) as string;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        text = text.Trim().Split('\n')[0].Trim();
+        if (!IsGameLink(text) && !long.TryParse(text, out _))
+        {
+            SetStatus("That isn't a Roblox game link.");
+            return;
+        }
+        GameBox.Text = text;
+        JobIdBox.Text = "";
+        SetStatus("Game link added. Click Join (or press Enter).");
+    }
+
+    private async void OnGameBoxKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        await JoinAsync(GameBox.Text.Trim(), JobIdBox.Text, gameName: null);
     }
 
     private async Task LaunchAsync(List<Account> accounts, JoinTarget? target)
@@ -531,15 +713,15 @@ public partial class MainWindow : Window
         if (!_closing) await RefreshPresenceAsync();
     }
 
-    private async Task RememberPlaceAsync(string input, long placeId)
+    private async Task RememberPlaceAsync(string input, long placeId, string? knownName = null)
     {
         var existing = _settings.RecentPlaces.FirstOrDefault(p => p.Input == input);
-        var name = existing?.Name;
+        var name = knownName ?? existing?.Name;
         if (string.IsNullOrEmpty(name) || name.StartsWith("Place "))
             name = await RobloxApi.GetPlaceNameAsync(placeId) ?? $"Place {placeId}";
 
         _settings.RecentPlaces.RemoveAll(p => p.Input == input);
-        _settings.RecentPlaces.Insert(0, new RecentPlace { Input = input, Name = name });
+        _settings.RecentPlaces.Insert(0, new RecentPlace { Input = input, Name = name, PlaceId = placeId });
         if (_settings.RecentPlaces.Count > MaxRecentPlaces)
             _settings.RecentPlaces.RemoveRange(MaxRecentPlaces, _settings.RecentPlaces.Count - MaxRecentPlaces);
         Storage.SaveSettings(_settings);
@@ -942,8 +1124,10 @@ public partial class MainWindow : Window
         EmptyHint.Visibility = _accounts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         LaunchButton.IsEnabled = !_busy && count > 0;
         LaunchButton.Content = count > 1 ? $"▶  Launch {count} accounts" : "▶  Launch selected";
-        JoinButton.IsEnabled = !_busy && count > 0;
-        JoinButton.Content = count > 1 ? $"Join with {count} accounts" : "Join with selected";
+        JoinButton.IsEnabled = !_busy && _accounts.Count > 0;
+        JoinButton.Content = count > 1 ? $"▶  Join with {count} accounts"
+                           : count == 1 ? "▶  Join with selected"
+                           : "▶  Join…";
         EditButton.IsEnabled = !_busy && count == 1;
         VerifyButton.IsEnabled = !_busy && count > 0;
         RemoveButton.IsEnabled = !_busy && count > 0;

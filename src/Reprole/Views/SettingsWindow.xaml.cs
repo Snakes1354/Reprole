@@ -40,6 +40,7 @@ public partial class SettingsWindow : Window
         PresenceBox.IsChecked = settings.ShowOnlineStatus;
         UpdatesBox.IsChecked = settings.CheckForUpdates;
         RejoinBox.IsChecked = settings.AutoRejoinOnDisconnect;
+        ClipboardBox.IsChecked = settings.FillGameFromClipboard;
         WebhookBox.Text = settings.DiscordWebhookUrl;
         NotifyCrashBox.IsChecked = settings.NotifyCrashes;
         NotifyDisconnectBox.IsChecked = settings.NotifyDisconnects;
@@ -117,6 +118,7 @@ public partial class SettingsWindow : Window
         _settings.ShowOnlineStatus = PresenceBox.IsChecked == true;
         _settings.CheckForUpdates = UpdatesBox.IsChecked == true;
         _settings.AutoRejoinOnDisconnect = RejoinBox.IsChecked == true;
+        _settings.FillGameFromClipboard = ClipboardBox.IsChecked == true;
         _settings.NotifyCrashes = NotifyCrashBox.IsChecked == true;
         _settings.NotifyDisconnects = NotifyDisconnectBox.IsChecked == true;
         _settings.NotifyExpiredLogins = NotifyExpiredBox.IsChecked == true;

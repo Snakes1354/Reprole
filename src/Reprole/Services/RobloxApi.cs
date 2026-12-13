@@ -18,7 +18,7 @@ public sealed class InvalidCookieException : Exception
 }
 
 /// <summary>The Roblox web endpoints Reprole uses.</summary>
-public static class RobloxApi
+public static partial class RobloxApi
 {
     private static readonly HttpClient Http = new(new HttpClientHandler { UseCookies = false })
     {

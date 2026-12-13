@@ -65,6 +65,17 @@ public sealed class AppSettings
     /// <summary>Check GitHub for a newer version of Reprole on startup.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    // ----- Joining -----
+
+    /// <summary>Favourite games, shown as one-click buttons above the Game box.</summary>
+    public List<GameInfo> FavoriteGames { get; set; } = new();
+
+    /// <summary>Accounts picked last time Join was used with nothing selected.</summary>
+    public List<long> LastJoinAccountIds { get; set; } = new();
+
+    /// <summary>Fill in the Game box when a Roblox game link is copied.</summary>
+    public bool FillGameFromClipboard { get; set; } = true;
+
     /// <summary>Games joined recently, newest first.</summary>
     public List<RecentPlace> RecentPlaces { get; set; } = new();
 }
@@ -75,4 +86,7 @@ public sealed class RecentPlace
     public string Input { get; set; } = "";
 
     public string Name { get; set; } = "";
+
+    /// <summary>The place joined (0 if not known).</summary>
+    public long PlaceId { get; set; }
 }
