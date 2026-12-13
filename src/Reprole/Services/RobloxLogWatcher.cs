@@ -44,6 +44,13 @@ public sealed partial class RobloxLogWatcher
     public string? GetJobId(int pid) =>
         _watches.TryGetValue(pid, out var w) && w.PlaceId > 0 && !w.Leaving && w.DisconnectedAt == null ? w.JobId : null;
 
+    /// <summary>
+    /// Whether a client has got into a game (or was taken out of one on purpose) according to its
+    /// log. Null if its log hasn't been found, so it can't be told.
+    /// </summary>
+    public bool? HasJoinedOrLeft(int pid) =>
+        _watches.TryGetValue(pid, out var w) ? w.PlaceId > 0 || w.Leaving : null;
+
     [GeneratedRegex(@"! Joining game '([0-9a-fA-F\-]+)' place (\d+)")]
     private static partial Regex JoinRegex();
 

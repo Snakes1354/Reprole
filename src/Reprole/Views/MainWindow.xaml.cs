@@ -81,6 +81,8 @@ public partial class MainWindow : Window
         {
             foreach (var a in Storage.LoadAccounts()) _accounts.Add(a);
             _accountsLoaded = true;
+            foreach (var a in _accounts.Concat(Storage.Removed)) a.AvatarImage = AvatarCache.LoadCached(a.UserId);
+            AvatarCache.DeleteOthers(_accounts.Concat(Storage.Removed).Select(a => a.UserId).ToHashSet());
         }
         catch (CryptographicException)
         {
@@ -152,6 +154,14 @@ public partial class MainWindow : Window
         if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync(manual: false);
 
         await RefreshDetailsAsync(_accounts.ToList(), checkLogins: _settings.CheckLoginsOnStartup);
+        if (_settings.CheckLoginsOnStartup && _accounts.Count > 0)
+        {
+            _settings.LastLoginCheck = DateTime.Now;
+            Storage.SaveSettings(_settings);
+            var problems = _accounts.Where(a => a.Status == "Login expired" || a.IsBanned)
+                .Select(a => (a, a.IsBanned ? (a.BanStatus == "Terminated" ? "terminated" : "banned") : "login expired")).ToList();
+            if (problems.Count > 0) ShowAccountAlert(problems);
+        }
         await RefreshPresenceAsync();
     }
 
@@ -182,6 +192,9 @@ public partial class MainWindow : Window
             _monitorTicks++;
 
             if (_monitorTicks % 5 == 0) CheckAutoLock();
+            if (_monitorTicks % 60 == 0 && _settings.LoginCheckHours > 0 &&
+                DateTime.Now - _settings.LastLoginCheck >= TimeSpan.FromHours(_settings.LoginCheckHours))
+                _ = BackgroundLoginCheckAsync();
             if (_monitorTicks % 3 == 0)
             {
                 try { ApplyPins(); }
@@ -223,6 +236,14 @@ public partial class MainWindow : Window
                 catch (Exception) { /* keep monitoring */ }
 
                 try { AutoMinimize(processes); }
+                catch (Exception) { /* keep monitoring */ }
+            }
+
+            if (_monitorTicks % FrozenCheckSeconds == 0)
+            {
+                try { CheckFrozenClients(); }
+                catch (Exception) { /* keep monitoring */ }
+                try { CheckStuckClients(); }
                 catch (Exception) { /* keep monitoring */ }
             }
 
@@ -464,6 +485,92 @@ public partial class MainWindow : Window
         await RelaunchAsync(account, target, "was disconnected");
     }
 
+    private const int FrozenCheckSeconds = 5;
+
+    /// <summary>
+    /// Restarts clients whose window has stopped responding for longer than the chosen time.
+    /// Checks are counted (not clock time), so a PC waking from sleep doesn't look like a long freeze.
+    /// </summary>
+    private void CheckFrozenClients()
+    {
+        if (!_settings.RestartFrozenClients || _closing) return;
+        var limit = Math.Max(2, _settings.FrozenSeconds / FrozenCheckSeconds);
+        foreach (var client in _tracker.Clients.ToList())
+        {
+            var hwnd = Native.FindMainWindow(client.Pid);
+            if (hwnd != IntPtr.Zero) client.Window = hwnd;
+            else if (client.Window != IntPtr.Zero && !Native.IsWindow(client.Window)) client.Window = IntPtr.Zero;
+
+            if (client.Window == IntPtr.Zero || client.CloseRequested || !Native.IsHungAppWindow(client.Window))
+            {
+                client.FrozenChecks = 0;
+                continue;
+            }
+            if (++client.FrozenChecks < limit) continue;
+
+            client.FrozenChecks = 0;
+            _ = RestartFrozenAsync(client);
+        }
+    }
+
+    /// <summary>When Reprole started; clients opened before that are never treated as stuck.</summary>
+    private static readonly DateTime ReproleStarted = Process.GetCurrentProcess().StartTime;
+
+    /// <summary>
+    /// Retries clients sent into a game that still haven't got into it after the chosen time
+    /// (stuck on the loading screen). Uses the client's log, or the account's online status.
+    /// </summary>
+    private void CheckStuckClients()
+    {
+        if (!_settings.RestartStuckClients || _closing) return;
+        foreach (var client in _tracker.Clients.ToList())
+        {
+            if (client.Joined || client.CloseRequested || client.Target == null) continue;
+            if (client.StartTime < ReproleStarted) { client.Joined = true; continue; } // can't tell how it got here
+
+            var log = _logs.HasJoinedOrLeft(client.Pid);
+            if (log == true || client.Account.PresenceType == 2) { client.Joined = true; continue; }
+            if (DateTime.Now - client.StartTime < TimeSpan.FromMinutes(Math.Max(1, _settings.StuckMinutes))) continue;
+
+            // Only act when there's a way to tell: its log, or online status for the account.
+            var canTell = log != null || (_settings.ShowOnlineStatus && client.Account.PresenceType >= 0);
+            if (!canTell) continue;
+
+            client.Joined = true; // once per client
+            _ = RestartStuckAsync(client);
+        }
+    }
+
+    private async Task RestartStuckAsync(TrackedClient client)
+    {
+        var account = client.Account;
+        var target = client.Target!;
+        account.Status = "Stuck joining";
+        ActivityLog.Add(ActivityType.Disconnect,
+            $"Didn't get into {target.Describe()} within {_settings.StuckMinutes} minute(s), so Reprole closed it.", account);
+        ClientTracker.Close(client);
+        if (!_accounts.Contains(account)) return;
+        await RelaunchAsync(account, target, "got stuck joining");
+    }
+
+    private async Task RestartFrozenAsync(TrackedClient client)
+    {
+        var account = client.Account;
+        var seconds = _settings.FrozenSeconds;
+        var time = seconds >= 60 ? $"{seconds / 60} minute(s)" : $"{seconds} seconds";
+        account.Status = "Frozen";
+        ActivityLog.Add(ActivityType.Crash, $"Client froze (Not responding for {time}), so Reprole closed it.", account);
+
+        // Back into the same game it was in (private servers keep their link).
+        var target = client.Target is { IsPrivateServer: true } || account.ServerPlaceId <= 0
+            ? client.Target
+            : new JoinTarget { PlaceId = account.ServerPlaceId };
+
+        ClientTracker.Close(client);
+        if (!_accounts.Contains(account)) return;
+        await RelaunchAsync(account, target, "froze");
+    }
+
     /// <summary>Reopens an account's client after a crash or disconnect (at most 3 times per 10 minutes).</summary>
     private async Task RelaunchAsync(Account account, JoinTarget? target, string what)
     {
@@ -566,6 +673,8 @@ public partial class MainWindow : Window
         if (!_settings.ShowOnlineStatus)
         {
             foreach (var a in _accounts) { a.PresenceType = -1; a.PresenceText = ""; }
+            _presences.Clear();
+            await UpdateServerColumnAsync(); // from client logs only
             return;
         }
 
@@ -573,8 +682,9 @@ public partial class MainWindow : Window
         {
             try
             {
-                var presence = await RobloxApi.GetPresenceAsync(a.UserId, a.Cookie);
-                if (presence is not { } p) return;
+                var p = (await RobloxApi.GetPresencesAsync(new[] { a.UserId }, a.Cookie)).GetValueOrDefault(a.UserId);
+                _presences[a.UserId] = p;
+                if (p == null) return;
                 a.PresenceType = p.Type;
                 a.PresenceText = p.Type switch
                 {
@@ -588,7 +698,163 @@ public partial class MainWindow : Window
             }
             catch (Exception) { /* keep the last known status */ }
         }));
+        await UpdateServerColumnAsync();
     }
+
+    // ----- Server column -----
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, UserPresence?> _presences = new();
+    private readonly Dictionary<string, string> _serverColors = new();
+    private readonly Dictionary<long, (DateTime At, List<ServerInfo> Servers)> _serverListCache = new();
+    private static readonly string[] ServerPalette =
+        { "#3B82F6", "#22C55E", "#F59E0B", "#EC4899", "#14B8A6", "#A855F7", "#EF4444", "#84CC16", "#06B6D4", "#F97316" };
+
+    /// <summary>
+    /// Fills the Server column: which server each account is in (from its client's log, or its
+    /// online status), the server's player count, and a shared colour for accounts in the same server.
+    /// </summary>
+    private async Task UpdateServerColumnAsync()
+    {
+        var known = new Dictionary<Account, (long PlaceId, string JobId)>();
+        foreach (var a in _accounts)
+        {
+            if (_tracker.FindByAccount(a) is { } c && _logs.GetJobId(c.Pid) is { } job && _logs.GetPlaceId(c.Pid) is > 0 and var place)
+                known[a] = (place, job);
+            else if (_presences.TryGetValue(a.UserId, out var p) && p is { CanJoinServer: true })
+                known[a] = (p.PlaceId, p.GameId!);
+        }
+
+        // Player counts, from each game's public server list (cached for 2 minutes).
+        var counts = new Dictionary<string, ServerInfo>();
+        foreach (var placeGroup in known.Values.GroupBy(k => k.PlaceId))
+        {
+            var wanted = placeGroup.Select(k => k.JobId).ToHashSet();
+            if (!_serverListCache.TryGetValue(placeGroup.Key, out var cached) || DateTime.Now - cached.At > TimeSpan.FromMinutes(2) ||
+                wanted.Any(j => cached.Servers.All(sv => sv.JobId != j) ) && DateTime.Now - cached.At > TimeSpan.FromSeconds(30))
+            {
+                var list = new List<ServerInfo>();
+                try
+                {
+                    string? cursor = null;
+                    for (var page = 0; page < 3; page++)
+                    {
+                        var (servers, next) = await RobloxApi.GetServersAsync(placeGroup.Key, known.Keys.First().Cookie, cursor);
+                        list.AddRange(servers);
+                        if (next == null || wanted.All(j => list.Any(sv => sv.JobId == j))) break;
+                        cursor = next;
+                    }
+                }
+                catch (Exception) { /* counts are optional */ }
+                cached = (DateTime.Now, list);
+                _serverListCache[placeGroup.Key] = cached;
+            }
+            foreach (var sv in cached.Servers.Where(sv => wanted.Contains(sv.JobId))) counts[sv.JobId] = sv;
+        }
+
+        var byServer = known.GroupBy(k => k.Value.JobId).ToDictionary(g => g.Key, g => g.Select(k => k.Key).ToList());
+        foreach (var job in _serverColors.Keys.Where(j => !byServer.ContainsKey(j)).ToList()) _serverColors.Remove(job);
+
+        foreach (var a in _accounts)
+        {
+            if (!known.TryGetValue(a, out var server))
+            {
+                a.ServerJobId = null;
+                a.ServerPlaceId = 0;
+                a.ServerText = a.PresenceType == 2 ? "Hidden" : "";
+                a.ServerTooltip = a.PresenceType == 2 ? "In a game, but Roblox doesn't show which server." : "";
+                a.ServerColor = "Transparent";
+                continue;
+            }
+
+            var mates = byServer[server.JobId];
+            if (mates.Count > 1 && !_serverColors.ContainsKey(server.JobId))
+                _serverColors[server.JobId] = ServerPalette.FirstOrDefault(c => !_serverColors.ContainsValue(c)) ?? ServerPalette[0];
+
+            a.ServerJobId = server.JobId;
+            a.ServerPlaceId = server.PlaceId;
+            var shortId = server.JobId.Length > 8 ? server.JobId[..8] : server.JobId;
+            var players = counts.TryGetValue(server.JobId, out var info) ? $" · {info.Playing}/{info.MaxPlayers}" : "";
+            a.ServerText = shortId + players + (mates.Count > 1 ? $" · {mates.Count} yours" : "");
+            a.ServerColor = mates.Count > 1 ? _serverColors[server.JobId] : "#8A94A3";
+            a.ServerTooltip = $"Server {server.JobId}\nPlace {server.PlaceId}" +
+                              (info != null ? $"\n{info.Playing} of {info.MaxPlayers} players, ping {info.PingText}" : "") +
+                              (mates.Count > 1 ? $"\nYour accounts here: {string.Join(", ", mates.Select(m => m.Label))}" : "");
+        }
+    }
+
+    private void OnCopyServerIdClick(object sender, RoutedEventArgs e)
+    {
+        var ids = SelectedAccounts().Select(a => a.ServerJobId).OfType<string>().Distinct().ToList();
+        if (ids.Count == 0) { SetStatus("Reprole doesn't know which server the selected account(s) are in."); return; }
+        Clipboard.SetText(string.Join(Environment.NewLine, ids));
+        SetStatus(ids.Count == 1 ? $"Copied server ID {ids[0]}." : $"Copied {ids.Count} server IDs.");
+    }
+
+    // ----- Regular login checks -----
+
+    private bool _checkingLogins;
+
+    /// <summary>
+    /// Every few hours (Settings), quietly checks every login and ban status. Statuses only change
+    /// when there's a problem; new problems show an alert (and go to Discord if set up).
+    /// </summary>
+    private async Task BackgroundLoginCheckAsync()
+    {
+        if (_checkingLogins || _busy || _locked || _accounts.Count == 0) return;
+        _checkingLogins = true;
+        _settings.LastLoginCheck = DateTime.Now;
+        Storage.SaveSettings(_settings);
+        try
+        {
+            var problems = new List<(Account Account, string What)>();
+            foreach (var a in _accounts.ToList())
+            {
+                if (_closing) return;
+                var wasExpired = a.Status == "Login expired";
+                var wasBanned = a.IsBanned;
+                var status = a.Status;
+                await VerifyAsync(a);
+                if (a.Status is "Logged in" or "Couldn't check") a.Status = status; // keep "Running" etc.
+
+                if (a.Status == "Login expired" && !wasExpired) problems.Add((a, "login expired"));
+                else if (a.IsBanned && !wasBanned) problems.Add((a, a.BanStatus == "Terminated" ? "terminated" : "banned"));
+                await Task.Delay(1000); // go easy on Roblox
+            }
+            Save();
+            ActivityLog.Add(ActivityType.Info, problems.Count == 0
+                ? $"Regular check: all {_accounts.Count} login(s) are fine."
+                : $"Regular check found {problems.Count} problem(s).");
+            if (problems.Count > 0) ShowAccountAlert(problems);
+        }
+        finally
+        {
+            _checkingLogins = false;
+        }
+    }
+
+    private List<Account> _alertAccounts = new();
+
+    private void ShowAccountAlert(List<(Account Account, string What)> problems)
+    {
+        _alertAccounts = problems.Select(p => p.Account).ToList();
+        AlertText.Text = "⚠  " + string.Join("; ", problems.Select(p => $"{p.Account.Label}: {p.What}")) +
+                         (problems.Any(p => p.What == "login expired") ? ".  Right-click → Log in again to fix an expired login." : ".");
+        AlertBanner.Visibility = Visibility.Visible;
+        try { Native.FlashTaskbar(new System.Windows.Interop.WindowInteropHelper(this).Handle); }
+        catch (Exception) { }
+    }
+
+    private void OnAlertShowClick(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Text = "";
+        if (_groupFilter != null) GroupFilter.SelectedItem = AllAccountsItem;
+        AccountList.SelectedItems.Clear();
+        foreach (var a in _alertAccounts.Where(_accounts.Contains)) AccountList.SelectedItems.Add(a);
+        if (_alertAccounts.FirstOrDefault() is { } first) AccountList.ScrollIntoView(first);
+        AlertBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnAlertDismissClick(object sender, RoutedEventArgs e) => AlertBanner.Visibility = Visibility.Collapsed;
 
     // ----- Updates -----
 
@@ -1300,7 +1566,7 @@ public partial class MainWindow : Window
     {
         if (_busy) return;
         if (await ConfirmLaunchAsync(accounts) is not { } ok) return;
-        accounts = ok;
+        accounts = InLaunchOrder(ok);
 
         SetBusy(true);
         try
@@ -1325,7 +1591,8 @@ public partial class MainWindow : Window
 
             string? jobId = null;
             long placeId = target.PlaceId;
-            for (var i = 0; i < 30 && jobId == null && !_closing; i++)
+            ShowStopButton(true);
+            for (var i = 0; i < 30 && jobId == null && !_closing && !_stopLaunch; i++)
             {
                 SetStatus($"Same server: waiting for {first.Label} to get into a server…");
                 await Task.Delay(TimeSpan.FromSeconds(4));
@@ -1338,6 +1605,13 @@ public partial class MainWindow : Window
             }
 
             var rest = accounts.Skip(1).ToList();
+            if (_stopLaunch)
+            {
+                ShowStopButton(false);
+                foreach (var a in rest) a.Status = "Not launched";
+                SetStatus($"Stopped: launched 1 of {accounts.Count}.");
+                return;
+            }
             var restTarget = target.Clone();
             if (jobId != null)
             {
@@ -1360,13 +1634,57 @@ public partial class MainWindow : Window
     /// <summary>Launches the accounts one after another. Returns how many failed.</summary>
     private async Task<int> LaunchCoreAsync(List<Account> accounts, JoinTarget? target)
     {
+        ShowStopButton(accounts.Count > 1);
+        try { return await LaunchAccountsAsync(accounts, target); }
+        finally { ShowStopButton(false); }
+    }
+
+    /// <summary>Set by the Stop button: no more accounts are launched (cleared when the next launch starts).</summary>
+    private bool _stopLaunch;
+
+    private void ShowStopButton(bool show)
+    {
+        StopLaunchButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        StopLaunchButton.IsEnabled = true;
+    }
+
+    private void OnStopLaunchClick(object sender, RoutedEventArgs e)
+    {
+        _stopLaunch = true;
+        StopLaunchButton.IsEnabled = false;
+        SetStatus("Stopping after the account that's opening now…");
+    }
+
+    /// <summary>Waits, but returns early if the Stop button is clicked.</summary>
+    private async Task DelayUnlessStopped(TimeSpan time)
+    {
+        var until = DateTime.Now + time;
+        while (!_stopLaunch && !_closing && DateTime.Now < until)
+            await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(250, Math.Max(1, (until - DateTime.Now).TotalMilliseconds))));
+    }
+
+    /// <summary>
+    /// Puts accounts with a launch order number first (1, 2, 3…), then the rest in the order given.
+    /// Unchanged if none has a number.
+    /// </summary>
+    private static List<Account> InLaunchOrder(List<Account> accounts) =>
+        accounts.Any(a => a.HasLaunchOrder)
+            ? accounts.Select((a, i) => (a, i))
+                .OrderBy(x => x.a.HasLaunchOrder ? x.a.LaunchOrder : int.MaxValue).ThenBy(x => x.i)
+                .Select(x => x.a).ToList()
+            : accounts;
+
+    private async Task<int> LaunchAccountsAsync(List<Account> accounts, JoinTarget? target)
+    {
         // Per-account graphics (low graphics, frame rate caps): launch accounts with the same
         // settings together, normal ones first, so the shared Roblox settings file changes as
         // few times as possible.
         var profiles = accounts.ToDictionary(a => a, a => GraphicsProfile.For(a, _settings));
         UpdateReproleCaps();
         var useGraphics = profiles.Values.Any(p => !p.IsNormal) || _settings.LastWrittenGraphics != null;
-        if (profiles.Values.Distinct().Count() > 1)
+        var numbered = accounts.Any(a => a.HasLaunchOrder);
+        accounts = InLaunchOrder(accounts); // your launch order wins over grouping by graphics
+        if (!numbered && profiles.Values.Distinct().Count() > 1)
             accounts = accounts.OrderBy(a => profiles[a].IsNormal ? 0 : 1)
                 .ThenBy(a => profiles[a].Low).ThenBy(a => profiles[a].FpsCap).ToList();
         GraphicsProfile? previous = null;
@@ -1376,6 +1694,13 @@ public partial class MainWindow : Window
         for (var i = 0; i < accounts.Count; i++)
         {
             var account = accounts[i];
+            if (_stopLaunch || _closing)
+            {
+                foreach (var a in accounts.Skip(i)) a.Status = "Not launched";
+                SetStatus($"Stopped: launched {i - failed} of {accounts.Count}; {accounts.Count - i} not launched.");
+                ActivityLog.Add(ActivityType.Info, $"Launching stopped: {accounts.Count - i} account(s) not launched.");
+                break;
+            }
             account.Status = target == null ? "Launching…" : "Joining…";
             SetStatus($"Launching {account.Label} ({i + 1}/{accounts.Count})…");
             try
@@ -1387,7 +1712,8 @@ public partial class MainWindow : Window
                     if (previous != null && previous != profile)
                     {
                         var wait = 8 - Math.Max(1, _settings.LaunchDelaySeconds);
-                        if (wait > 0) await Task.Delay(TimeSpan.FromSeconds(wait));
+                        if (wait > 0) await DelayUnlessStopped(TimeSpan.FromSeconds(wait));
+                        if (_stopLaunch) { i--; continue; } // reported at the top of the loop
                     }
                     var error = RobloxGraphics.Prepare(profile, _settings);
                     if (error != null && !profile.IsNormal) ActivityLog.Add(ActivityType.Error, error, account);
@@ -1451,7 +1777,7 @@ public partial class MainWindow : Window
         {
             // Wait (up to 20 s) for the new client's process.
             int? newPid = null;
-            for (var i = 0; i < 40 && newPid == null && !_closing; i++)
+            for (var i = 0; i < 40 && newPid == null && !_closing && !_stopLaunch; i++)
             {
                 newPid = RunningClientIds().Except(_pidsBeforeLaunch).Cast<int?>().FirstOrDefault();
                 if (newPid == null) await Task.Delay(500);
@@ -1473,7 +1799,7 @@ public partial class MainWindow : Window
         }
 
         var left = minimum - DateTime.Now;
-        if (left > TimeSpan.Zero) await Task.Delay(left);
+        if (left > TimeSpan.Zero) await DelayUnlessStopped(left);
     }
 
     /// <summary>Removes Roblox's one-window lock from every running client. Returns how many were removed.</summary>
@@ -1551,6 +1877,7 @@ public partial class MainWindow : Window
 
     private void ReportLaunch(int count, int failed)
     {
+        if (_stopLaunch) return; // the "Stopped" message stays
         if (failed == 0) SetStatus($"Launched {count} account(s).");
         else if (count > 1) SetStatus($"Launched {count - failed} of {count}; {failed} failed (see Status).");
     }
@@ -1892,11 +2219,14 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Opens the login window for an account whose login expired, and updates it.</summary>
-    private async Task ReloginAsync(Account account)
+    /// <returns>True if the account is logged in again, false if it failed, null if the login window was closed.</returns>
+    private async Task<bool?> ReloginAsync(Account account, string? title = null)
     {
-        if (_busy) return;
+        if (_busy) return false;
         var login = new LoginWindow(account.Username) { Owner = this };
-        if (login.ShowDialog() != true || login.Cookie == null) return;
+        if (title != null) login.Title = title;
+        if (login.ShowDialog() != true || login.Cookie == null) return null;
+        var fixedIt = false;
 
         SetBusy(true);
         try
@@ -1918,6 +2248,7 @@ public partial class MainWindow : Window
                 account.Status = "Logged in";
                 ActivityLog.Add(ActivityType.Info, "Logged in again.", account);
                 SetStatus($"{account.Label} is logged in again.");
+                fixedIt = true;
             }
             Save();
         }
@@ -1930,21 +2261,171 @@ public partial class MainWindow : Window
             SetBusy(false);
         }
         account.Robux = await SafeRobuxAsync(account);
+        return fixedIt;
+    }
+
+    /// <summary>Opens the Roblox login for each account whose login expired, one after another.</summary>
+    private async void OnReloginExpiredClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _accounts.Count == 0) return;
+        var expired = _accounts.Where(a => a.Status == "Login expired").ToList();
+        if (expired.Count == 0)
+        {
+            if (MessageBox.Show(this, "No account is marked as expired right now. Check every login first?", "Log in again",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            SetBusy(true);
+            try { await RefreshDetailsAsync(_accounts.ToList(), checkLogins: true); }
+            finally { SetBusy(false); }
+            expired = _accounts.Where(a => a.Status == "Login expired").ToList();
+            if (expired.Count == 0)
+            {
+                MessageBox.Show(this, "Every login is working. Nothing to do.", "Log in again", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+        }
+
+        if (MessageBox.Show(this,
+                $"{expired.Count} account(s) need logging in again:\n\n{string.Join("\n", expired.Select(a => "• " + a.Label))}\n\n" +
+                "The Roblox login opens for each one in turn, with the username filled in.",
+                "Log in again", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+
+        int done = 0, skipped = 0;
+        for (var i = 0; i < expired.Count; i++)
+        {
+            var account = expired[i];
+            var result = await ReloginAsync(account, $"Log in again ({i + 1} of {expired.Count}): {account.Username}");
+            if (result == true) { done++; continue; }
+            if (i < expired.Count - 1)
+            {
+                var next = MessageBox.Show(this, $"{account.Label} wasn't logged in again.\n\nYes: go on to the next account\nNo: stop here",
+                    "Log in again", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                skipped++;
+                if (next != MessageBoxResult.Yes) break;
+            }
+            else skipped++;
+        }
+        SetStatus($"Logged in again: {done} of {expired.Count}." + (skipped > 0 ? $" {skipped} skipped." : ""));
+        if (done > 0) AlertBanner.Visibility = Visibility.Collapsed;
+    }
+
+    // ----- Friending your own accounts -----
+
+    private async void OnFriendAccountsClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var accounts = SelectedAccounts();
+        if (accounts.Count < 2) accounts = _accounts.Where(a => a.Status != "Login expired" && !a.IsBanned).ToList();
+        if (accounts.Count < 2)
+        {
+            MessageBox.Show(this, "You need at least two working accounts.", "Friend my accounts");
+            return;
+        }
+        var pairs = accounts.Count * (accounts.Count - 1) / 2;
+        if (MessageBox.Show(this,
+                $"Make these {accounts.Count} accounts friends with each other? (Up to {pairs} friend requests; " +
+                $"{(SelectedAccounts().Count >= 2 ? "the selected accounts" : "all your working accounts")}.)\n\n" +
+                "Each request is sent by one account and accepted by the other. It takes a few seconds per pair. " +
+                "Roblox sometimes asks for a captcha, which Reprole can't do for you; those pairs are listed at the end.",
+                "Friend my accounts", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+
+        SetBusy(true);
+        int made = 0, already = 0, failed = 0;
+        var captcha = new List<string>();
+        var limit = new HashSet<string>();
+        try
+        {
+            for (var i = 0; i < accounts.Count; i++)
+            {
+                var a = accounts[i];
+                var others = accounts.Skip(i + 1).ToList();
+                if (others.Count == 0) break;
+
+                Dictionary<long, string> statuses;
+                try { statuses = await RobloxApi.GetFriendStatusesAsync(a.UserId, others.Select(o => o.UserId), a.Cookie); }
+                catch (Exception) { failed += others.Count; continue; }
+
+                foreach (var b in others)
+                {
+                    SetStatus($"Friending {a.Label} and {b.Label}…");
+                    var status = statuses.GetValueOrDefault(b.UserId, "NotFriends");
+                    try
+                    {
+                        if (status == "Friends") { already++; continue; }
+
+                        FriendResult result;
+                        if (status == "RequestReceived")
+                            result = await RobloxApi.AcceptFriendRequestAsync(b.UserId, a.Cookie); // b already asked a
+                        else
+                        {
+                            result = status == "RequestSent" ? FriendResult.Done : await RobloxApi.SendFriendRequestAsync(b.UserId, a.Cookie);
+                            if (result == FriendResult.Done)
+                            {
+                                await Task.Delay(800);
+                                result = await RobloxApi.AcceptFriendRequestAsync(a.UserId, b.Cookie);
+                            }
+                        }
+
+                        switch (result)
+                        {
+                            case FriendResult.Done: made++; break;
+                            case FriendResult.AlreadyFriends: already++; break;
+                            case FriendResult.Captcha: captcha.Add($"{a.Label} + {b.Label}"); break;
+                            case FriendResult.LimitReached: limit.Add($"{a.Label} or {b.Label}"); break;
+                            default: failed++; break;
+                        }
+                    }
+                    catch (Exception) { failed++; }
+                    await Task.Delay(1500); // go easy on Roblox
+                }
+            }
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+
+        var summary = $"New friendships: {made}. Already friends: {already}." + (failed > 0 ? $" Failed: {failed}." : "");
+        ActivityLog.Add(ActivityType.Info, "Friend my accounts: " + summary);
+        SetStatus(summary);
+        MessageBox.Show(this, summary +
+            (captcha.Count > 0 ? $"\n\nRoblox asked for a captcha for these (send the request yourself on roblox.com):\n{string.Join("\n", captcha.Take(15))}" : "") +
+            (limit.Count > 0 ? $"\n\nFriend limit reached: {string.Join(", ", limit.Take(10))}" : ""),
+            "Friend my accounts", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     // ----- Account details (avatar, login, Robux) -----
+
+    /// <summary>
+    /// Updates the account pictures. Saved pictures show straight away; only changed ones are
+    /// downloaded. Pictures Roblox is still making are asked for again a little later.
+    /// </summary>
+    private async Task RefreshAvatarsAsync(List<Account> accounts)
+    {
+        var missing = accounts;
+        for (var attempt = 0; attempt < 3 && missing.Count > 0; attempt++)
+        {
+            if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(attempt * 10));
+            try
+            {
+                var urls = await RobloxApi.GetAvatarUrlsAsync(missing.Select(a => a.UserId), size: 150);
+                await Task.WhenAll(missing.Where(a => urls.ContainsKey(a.UserId)).Select(async a =>
+                {
+                    var url = urls[a.UserId];
+                    a.AvatarUrl = url;
+                    var image = await AvatarCache.GetAsync(a.UserId, url);
+                    if (image != null) a.AvatarImage = image;
+                }));
+                missing = missing.Where(a => !urls.ContainsKey(a.UserId)).ToList();
+            }
+            catch (Exception) { /* pictures are optional; try again */ }
+        }
+    }
 
     private async Task RefreshDetailsAsync(List<Account> accounts, bool checkLogins)
     {
         if (accounts.Count == 0) return;
 
-        try
-        {
-            var avatars = await RobloxApi.GetAvatarUrlsAsync(accounts.Select(a => a.UserId));
-            foreach (var a in accounts)
-                if (avatars.TryGetValue(a.UserId, out var url)) a.AvatarUrl = url;
-        }
-        catch (Exception) { /* avatars are optional */ }
+        _ = RefreshAvatarsAsync(accounts);
 
         if (!checkLogins) return;
 
@@ -1971,7 +2452,7 @@ public partial class MainWindow : Window
             var ban = await RobloxApi.GetModerationAsync(a.Cookie);
             if (ban != null)
             {
-                if (a.BanStatus != ban) ActivityLog.Add(ActivityType.Error, $"Account is banned: {ban}.", a);
+                if (a.BanStatus != ban) ActivityLog.Add(ActivityType.Banned, $"Account is banned: {ban}.", a);
                 a.BanStatus = ban;
                 a.Status = "Banned";
             }
@@ -1982,7 +2463,7 @@ public partial class MainWindow : Window
             // A terminated account's login stops working too; tell the two apart.
             if (await RobloxApi.IsTerminatedAsync(a.UserId) == true)
             {
-                if (a.BanStatus != "Terminated") ActivityLog.Add(ActivityType.Error, "Account is terminated (permanently banned).", a);
+                if (a.BanStatus != "Terminated") ActivityLog.Add(ActivityType.Banned, "Account is terminated (permanently banned).", a);
                 a.BanStatus = "Terminated";
                 a.Status = "Terminated";
                 return;
@@ -2004,10 +2485,12 @@ public partial class MainWindow : Window
 
     private void OnEditClick(object sender, RoutedEventArgs e)
     {
-        if (AccountList.SelectedItems.Count != 1 || AccountList.SelectedItem is not Account account) return;
-        if (new AccountEditWindow(account) { Owner = this }.ShowDialog() != true) return;
+        var selected = SelectedAccounts();
+        if (selected.Count == 0) return;
+        if (new AccountEditWindow(selected) { Owner = this }.ShowDialog() != true) return;
         Save();
         _view.Refresh();
+        if (selected.Count > 1) SetStatus($"Updated {selected.Count} accounts.");
     }
 
     private async void OnVerifyClick(object sender, RoutedEventArgs e)
@@ -2024,16 +2507,100 @@ public partial class MainWindow : Window
         var selected = SelectedAccounts();
         if (selected.Count == 0 || _busy) return;
         var names = string.Join(", ", selected.Select(a => a.Label));
-        if (MessageBox.Show(this, $"Remove {names} from Reprole?\n\nThis doesn't delete the Roblox account.",
+        if (MessageBox.Show(this, $"Remove {names} from Reprole?\n\nThis doesn't delete the Roblox account. " +
+                $"You can get it back from ♻ Recently removed for {Storage.KeepRemovedFor.Days} days.",
                 "Remove account", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
-        foreach (var a in selected)
+        MoveToRecentlyRemoved(selected, "Account removed.");
+        SetStatus($"Removed {selected.Count} account(s). Changed your mind? Click ♻ Recently removed.");
+    }
+
+    /// <summary>Takes accounts out of the list and keeps them in "Recently removed" for a while.</summary>
+    private void MoveToRecentlyRemoved(List<Account> accounts, string logMessage)
+    {
+        foreach (var a in accounts)
         {
+            var client = _tracker.FindByAccount(a);
+            if (client != null) client.CloseRequested = true; // don't relaunch a removed account
             _accounts.Remove(a);
-            ActivityLog.Add(ActivityType.Info, "Account removed.", a);
+            a.RemovedAt = DateTime.Now;
+            a.Status = "";
+            Storage.Removed.RemoveAll(r => r.UserId == a.UserId);
+            Storage.Removed.Insert(0, a);
+            ActivityLog.Add(ActivityType.Info, logMessage, a);
+        }
+        if (accounts.Any(a => a.UserId == _settings.MainAccountId))
+        {
+            _settings.MainAccountId = 0;
+            Storage.SaveSettings(_settings);
+            UpdateMainBadges();
         }
         Save();
-        SetStatus($"Removed {selected.Count} account(s).");
+        RefreshGroupFilter();
+        UpdateUi();
+    }
+
+    private void OnRecentlyRemovedClick(object sender, RoutedEventArgs e)
+    {
+        if (!_accountsLoaded) return;
+        Storage.Removed.RemoveAll(a => a.RemovedAt is { } at && DateTime.Now - at > Storage.KeepRemovedFor);
+        if (Storage.Removed.Count == 0)
+        {
+            MessageBox.Show(this, $"No accounts were removed in the last {Storage.KeepRemovedFor.Days} days.",
+                "Recently removed", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        static string Ago(Account a)
+        {
+            var t = DateTime.Now - (a.RemovedAt ?? DateTime.Now);
+            var when = t.TotalDays >= 1 ? $"{(int)t.TotalDays} day(s) ago" : t.TotalHours >= 1 ? $"{(int)t.TotalHours} hour(s) ago" : "just now";
+            var left = Storage.KeepRemovedFor - t;
+            return $"removed {when}, deleted in {Math.Max(1, (int)Math.Ceiling(left.TotalDays))} day(s)";
+        }
+
+        var picker = new AccountPickerWindow(Storage.Removed.ToList(), new List<long>(), "",
+            header: "Tick the accounts to put back in Reprole. Their saved logins are kept (still encrypted), " +
+                    $"and they're deleted for good {Storage.KeepRemovedFor.Days} days after being removed.",
+            okText: "Restore", describe: Ago, extraText: "Delete forever")
+        { Owner = this, Title = "Recently removed" };
+        if (picker.ShowDialog() != true) return;
+
+        if (picker.ExtraChosen)
+        {
+            if (MessageBox.Show(this, $"Delete {picker.Picked.Count} account(s) for good? Their saved logins are erased " +
+                    "and can't be restored.", "Delete forever", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+            foreach (var a in picker.Picked)
+            {
+                Storage.Removed.Remove(a);
+                a.Cookie = "";
+                ActivityLog.Add(ActivityType.Info, "Account deleted for good.", a);
+            }
+            Save();
+            SetStatus($"Deleted {picker.Picked.Count} account(s) for good.");
+            return;
+        }
+
+        var restored = new List<Account>();
+        var alreadyThere = 0;
+        foreach (var a in picker.Picked)
+        {
+            Storage.Removed.Remove(a);
+            if (_accounts.Any(x => x.UserId == a.UserId)) { alreadyThere++; continue; } // added again since
+            a.RemovedAt = null;
+            _accounts.Add(a);
+            restored.Add(a);
+            ActivityLog.Add(ActivityType.Info, "Account restored.", a);
+        }
+        Save();
+        RefreshGroupFilter();
+        AccountList.SelectedItems.Clear();
+        foreach (var a in restored) AccountList.SelectedItems.Add(a);
+        if (restored.Count > 0) AccountList.ScrollIntoView(restored[^1]);
+        SetStatus($"Restored {restored.Count} account(s)." +
+                  (alreadyThere > 0 ? $" {alreadyThere} were already in the list (added again), so the old copy was dropped." : ""));
+        if (restored.Count > 0) _ = RefreshDetailsAsync(restored, checkLogins: true);
     }
 
     private void OnCopyUsernameClick(object sender, RoutedEventArgs e)
@@ -2189,6 +2756,22 @@ public partial class MainWindow : Window
         FollowMenuItem.IsEnabled = hasMain && selected.Count > 0 && selected.All(a => a.UserId != _settings.MainAccountId);
         FollowMenuItem.IsChecked = selected.Count > 0 && selected.All(a => a.FollowMain);
         FollowMenuItem.ToolTip = hasMain ? "This account joins whatever server your main account joins" : "Set a main account first (right-click it → Main account)";
+
+        JoinServerOfMenu.Items.Clear();
+        foreach (var other in _accounts.Where(a => a.ServerJobId != null && !selected.Contains(a)))
+        {
+            var item = new System.Windows.Controls.MenuItem
+            {
+                Header = $"{other.Label}  ({other.PresenceText.Replace("In game: ", "")})".Replace("  ()", ""),
+                ToolTip = other.ServerTooltip,
+            };
+            item.Click += async (_, _) => await JoinServerOfAsync(other);
+            JoinServerOfMenu.Items.Add(item);
+        }
+        JoinServerOfMenu.IsEnabled = selected.Count > 0 && JoinServerOfMenu.Items.Count > 0;
+        JoinServerOfMenu.ToolTip = JoinServerOfMenu.Items.Count > 0
+            ? "Send the selected accounts into the exact server one of your other accounts is in"
+            : "None of your other accounts is in a server Reprole can see";
 
         FpsMenu.Items.Clear();
         foreach (var fps in new[] { 0, 60, 120, 144, 240 })
@@ -2360,6 +2943,36 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Sends the selected accounts into the server another of your accounts is in.</summary>
+    private async Task JoinServerOfAsync(Account host)
+    {
+        var selected = SelectedAccounts().Where(a => a != host).ToList();
+        if (selected.Count == 0 || _busy) return;
+
+        var server = await GetServerAsync(host);
+        if (server == null && host.ServerJobId != null) server = (host.ServerPlaceId, host.ServerJobId);
+        if (server == null)
+        {
+            MessageBox.Show(this, $"{host.Label} isn't in a server Reprole can see any more.", "Join server");
+            return;
+        }
+
+        // Accounts already open somewhere else have to leave first (one account can't be in two servers).
+        var moving = new List<Account>();
+        foreach (var a in selected)
+            if (_tracker.FindByAccount(a) != null && (await GetServerAsync(a))?.JobId != server.Value.JobId) moving.Add(a);
+        var toLaunch = selected.Where(a => _tracker.FindByAccount(a) == null || moving.Contains(a)).ToList();
+        if (toLaunch.Count == 0)
+        {
+            SetStatus($"The selected account(s) are already in {host.Label}'s server.");
+            return;
+        }
+
+        ActivityLog.Add(ActivityType.Info, $"Sending {toLaunch.Count} account(s) into {host.Label}'s server ({server.Value.JobId}).");
+        await CloseClientsAndWaitAsync(moving);
+        await LaunchAsync(toLaunch, new JoinTarget { PlaceId = server.Value.PlaceId, JobId = server.Value.JobId });
+    }
+
     // ----- Rejoin and server hop -----
 
     /// <summary>
@@ -2508,13 +3121,8 @@ public partial class MainWindow : Window
         if (picker.ShowDialog() != true) return;
 
         foreach (var a in picker.Picked)
-        {
-            _accounts.Remove(a);
-            ActivityLog.Add(ActivityType.Info, $"Account removed in clean-up ({(a.IsBanned ? "banned" : "login expired")}).", a);
-        }
-        Save();
-        RefreshGroupFilter();
-        SetStatus($"Removed {picker.Picked.Count} account(s).");
+            MoveToRecentlyRemoved(new List<Account> { a }, $"Account removed in clean-up ({(a.IsBanned ? "banned" : "login expired")}).");
+        SetStatus($"Removed {picker.Picked.Count} account(s). They're in ♻ Recently removed for {Storage.KeepRemovedFor.Days} days.");
     }
 
     private void OnLowGraphicsClick(object sender, RoutedEventArgs e)
@@ -2550,6 +3158,8 @@ public partial class MainWindow : Window
     private void SetBusy(bool busy)
     {
         _busy = busy;
+        if (busy) _stopLaunch = false;
+        else ShowStopButton(false);
         Cursor = busy ? Cursors.AppStarting : null;
         UpdateUi();
     }
@@ -2564,7 +3174,8 @@ public partial class MainWindow : Window
         JoinButton.Content = count > 1 ? $"▶  Join with {count} accounts"
                            : count == 1 ? "▶  Join with selected"
                            : "▶  Join…";
-        EditButton.IsEnabled = !_busy && count == 1;
+        EditButton.IsEnabled = !_busy && count > 0;
+        EditButton.Content = count > 1 ? $"✎  Edit {count} accounts" : "✎  Edit details";
         VerifyButton.IsEnabled = !_busy && count > 0;
         RemoveButton.IsEnabled = !_busy && count > 0;
 

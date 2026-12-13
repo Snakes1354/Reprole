@@ -11,6 +11,12 @@ public sealed class AppSettings
     /// <summary>Check every saved login (and load Robux) when Reprole starts.</summary>
     public bool CheckLoginsOnStartup { get; set; } = true;
 
+    /// <summary>Check every login and ban status in the background this often (0 = never).</summary>
+    public int LoginCheckHours { get; set; } = 6;
+
+    /// <summary>When logins were last checked.</summary>
+    public DateTime LastLoginCheck { get; set; }
+
     // ----- Performance -----
 
     /// <summary>Turn down Roblox clients you aren't using (only while 2+ clients are running).</summary>
@@ -41,6 +47,18 @@ public sealed class AppSettings
 
     /// <summary>Reopen a client for the same account and game if it crashes.</summary>
     public bool AutoRelaunchOnCrash { get; set; } = true;
+
+    /// <summary>Close and relaunch a client whose window has been "Not responding" for <see cref="FrozenSeconds"/>.</summary>
+    public bool RestartFrozenClients { get; set; } = true;
+
+    /// <summary>How long a client must be frozen before it's restarted.</summary>
+    public int FrozenSeconds { get; set; } = 60;
+
+    /// <summary>Close and retry a client that still hasn't got into its game after <see cref="StuckMinutes"/>.</summary>
+    public bool RestartStuckClients { get; set; } = true;
+
+    /// <summary>How long a client may take to get into its game before it counts as stuck.</summary>
+    public int StuckMinutes { get; set; } = 3;
 
     /// <summary>Reopen a client in the same game when it gets disconnected (detected from Roblox's logs).</summary>
     public bool AutoRejoinOnDisconnect { get; set; } = true;

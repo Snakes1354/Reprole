@@ -24,6 +24,15 @@ public sealed class TrackedClient : IDisposable
     /// <summary>Kept open so the exit code can be read after the process ends.</summary>
     public SafeProcessHandle? Handle { get; init; }
 
+    /// <summary>The client's game window, remembered because Windows hides a frozen window behind a stand-in.</summary>
+    public IntPtr Window { get; set; }
+
+    /// <summary>Set once the client has got into its game, so it's no longer checked for being stuck.</summary>
+    public bool Joined { get; set; }
+
+    /// <summary>How many checks in a row found the window frozen (Not responding).</summary>
+    public int FrozenChecks { get; set; }
+
     /// <summary>Set when Reprole closes the client on purpose, so it isn't treated as a crash.</summary>
     public bool CloseRequested { get; set; }
 

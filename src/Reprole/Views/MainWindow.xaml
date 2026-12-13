@@ -44,6 +44,16 @@
             </DockPanel>
         </Border>
 
+        <Border x:Name="AlertBanner" DockPanel.Dock="Top" Background="#33E5484D" BorderBrush="#E5484D"
+                BorderThickness="0,0,0,1" Padding="18,8" Visibility="Collapsed">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Dismiss" Margin="8,0,0,0" Padding="10,4" Click="OnAlertDismissClick"/>
+                <Button DockPanel.Dock="Right" Content="Show them" Style="{StaticResource PrimaryButton}" Margin="0"
+                        Padding="10,4" Click="OnAlertShowClick" ToolTip="Select these accounts in the list"/>
+                <TextBlock x:Name="AlertText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </DockPanel>
+        </Border>
+
         <!-- Status bar -->
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Border}"
                 BorderThickness="0,1,0,0" Padding="18,6">
@@ -145,6 +155,9 @@
                     <Button x:Name="LaunchButton" Style="{StaticResource PrimaryButton}"
                             Content="▶  Launch selected" Click="OnLaunchClick"
                             ToolTip="Open Roblox on the home screen for each selected account"/>
+                    <Button x:Name="StopLaunchButton" Content="■  Stop launching" Click="OnStopLaunchClick"
+                            Visibility="Collapsed" Foreground="#E5484D" FontWeight="SemiBold"
+                            ToolTip="Don't open the accounts still waiting (the one opening now carries on)"/>
                     <Button Content="👥  Friends / join a user" Click="OnFriendsClick"
                             ToolTip="See which friends of your accounts are online, and join them or any user by name"/>
                     <TextBlock Text="ACCOUNTS" Style="{StaticResource SectionLabel}"/>
@@ -153,9 +166,15 @@
                     <Button Content="＋  Import cookies from file" Click="OnBulkImportClick"
                             ToolTip="Add many accounts from a text file with one cookie per line"/>
                     <Button x:Name="EditButton" Content="✎  Edit details" Click="OnEditClick"
-                            ToolTip="Nickname, note and colour tag"/>
+                            ToolTip="Nickname, note, colour tag and launch order. Select several accounts to edit them together"/>
                     <Button x:Name="VerifyButton" Content="↻  Check login" Click="OnVerifyClick"/>
                     <Button x:Name="RemoveButton" Content="✕  Remove" Click="OnRemoveClick"/>
+                    <Button Content="🔑  Re-login expired…" Click="OnReloginExpiredClick"
+                            ToolTip="Log in again to every account whose login expired, one after another"/>
+                    <Button Content="🤝  Friend my accounts…" Click="OnFriendAccountsClick"
+                            ToolTip="Make your accounts (the selected ones, or all) friends with each other so they can always join each other"/>
+                    <Button Content="♻  Recently removed…" Click="OnRecentlyRemovedClick"
+                            ToolTip="Put back accounts you removed in the last 30 days"/>
                     <Button Content="🧹  Clean up…" Click="OnCleanUpClick"
                             ToolTip="Remove accounts whose login has expired or that are banned"/>
                     <TextBlock Text="WINDOWS" Style="{StaticResource SectionLabel}"/>
@@ -213,8 +232,11 @@
                         <ContextMenu>
                             <MenuItem Header="Launch" Click="OnLaunchClick" FontWeight="SemiBold"/>
                             <MenuItem Header="Join the game below" Click="OnJoinClick"/>
+                            <MenuItem x:Name="JoinServerOfMenu" Header="Join server of"/>
                             <MenuItem Header="Rejoin same server" Click="OnRejoinClick"
                                       ToolTip="Leave and come straight back into the exact server this account is in"/>
+                            <MenuItem Header="Copy server ID" Click="OnCopyServerIdClick"
+                                      ToolTip="Copy the ID of the server this account is in (paste it in the Server ID box to send others there)"/>
                             <MenuItem Header="Server hop" Click="OnServerHopClick"
                                       ToolTip="Move the selected accounts together to a different server of the same game"/>
                             <MenuItem x:Name="MainMenuItem" Header="Main account" IsCheckable="True" Click="OnMainAccountClick"
@@ -263,12 +285,25 @@
                                                 </Border.Style>
                                             </Border>
                                             <Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource AvatarBg}"
-                                                    Margin="0,2,10,2">
+                                                    Margin="0,2,10,2"
+                                                    ToolTipService.IsEnabled="{Binding HasAvatar}" ToolTipService.InitialShowDelay="300">
                                                 <Border.Clip>
                                                     <EllipseGeometry Center="16,16" RadiusX="16" RadiusY="16"/>
                                                 </Border.Clip>
-                                                <Image Source="{Binding AvatarUrl, TargetNullValue={x:Null}}"
-                                                       Stretch="UniformToFill"/>
+                                                <Border.ToolTip>
+                                                    <ToolTip Padding="4">
+                                                        <Image Source="{Binding AvatarImage}" Width="150" Height="150"
+                                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    </ToolTip>
+                                                </Border.ToolTip>
+                                                <Grid>
+                                                    <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" FontSize="14"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource Muted}"
+                                                               Visibility="{Binding HasNoAvatar, Converter={StaticResource BoolToVisibility}}"/>
+                                                    <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                </Grid>
                                             </Border>
                                             <StackPanel VerticalAlignment="Center" MaxWidth="200">
                                                 <StackPanel Orientation="Horizontal">
@@ -294,6 +329,11 @@
                                                             Visibility="{Binding IsMain, Converter={StaticResource BoolToVisibility}}">
                                                         <TextBlock Text="MAIN" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
+                                                    <Border Background="#475569" CornerRadius="3" Padding="5,0" Margin="6,0,0,0"
+                                                            VerticalAlignment="Center" ToolTip="Launch order: opens in this position when you launch several accounts"
+                                                            Visibility="{Binding HasLaunchOrder, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="{Binding LaunchOrderText}" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                    </Border>
                                                     <TextBlock Text="⇢" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="#2563EB"
                                                                FontWeight="Bold" ToolTip="Follows your main account into its server"
                                                                Visibility="{Binding FollowMain, Converter={StaticResource BoolToVisibility}}"/>
@@ -308,6 +348,18 @@
                                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding GroupsText}"
                                                            Visibility="{Binding HasGroups, Converter={StaticResource BoolToVisibility}}"/>
                                             </StackPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Header="Server" Width="190">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" ToolTip="{Binding ServerTooltip}">
+                                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                     Fill="{Binding ServerColor}"/>
+                                            <TextBlock Text="{Binding ServerText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                       FontFamily="Consolas, Segoe UI" FontSize="12"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>

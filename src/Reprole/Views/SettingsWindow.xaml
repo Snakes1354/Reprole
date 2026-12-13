@@ -49,6 +49,17 @@
                            Text="Raise this if clients fail to open when you launch several accounts at once."/>
                 <CheckBox x:Name="CheckOnStartup" Content="Check logins and load Robux when Reprole starts"
                           Margin="0,0,0,6"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="Check logins and bans every" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox x:Name="LoginCheckBox" Width="130" Height="30"
+                              ToolTip="In the background. If a login expires or an account gets banned, Reprole shows an alert (and tells Discord if that's set up).">
+                        <ComboBoxItem Content="Never" Tag="0"/>
+                        <ComboBoxItem Content="3 hours" Tag="3"/>
+                        <ComboBoxItem Content="6 hours" Tag="6"/>
+                        <ComboBoxItem Content="12 hours" Tag="12"/>
+                        <ComboBoxItem Content="24 hours" Tag="24"/>
+                    </ComboBox>
+                </StackPanel>
                 <CheckBox x:Name="ClipboardBox" Content="Fill in Roblox game links I copy" Margin="0,0,0,16"
                           ToolTip="When you copy a game link and switch to Reprole, it's put in the Game box for you"/>
 
@@ -89,9 +100,29 @@
                 <CheckBox x:Name="NameWindowsBox" Content="Name each Roblox window after its account" Margin="0,0,0,6"/>
                 <CheckBox x:Name="MuteBox" Content="Mute the clients I'm not using" Margin="0,0,0,6"/>
                 <CheckBox x:Name="RelaunchBox" Content="Relaunch a client automatically if it crashes" Margin="0,0,0,6"/>
-                <CheckBox x:Name="RejoinBox" Content="Rejoin automatically if a client gets disconnected" Margin="0,0,0,4"/>
+                <CheckBox x:Name="RejoinBox" Content="Rejoin automatically if a client gets disconnected" Margin="0,0,0,6"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <CheckBox x:Name="StuckBox" Content="Try again if a client hasn't got into its game after" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="StuckTimeBox" Width="100" Height="28" Margin="8,0,0,0"
+                              IsEnabled="{Binding IsChecked, ElementName=StuckBox}">
+                        <ComboBoxItem Content="2 minutes" Tag="2"/>
+                        <ComboBoxItem Content="3 minutes" Tag="3"/>
+                        <ComboBoxItem Content="5 minutes" Tag="5"/>
+                        <ComboBoxItem Content="10 minutes" Tag="10"/>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <CheckBox x:Name="FrozenBox" Content="Restart a client that's frozen (Not responding) for" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="FrozenTimeBox" Width="100" Height="28" Margin="8,0,0,0"
+                              IsEnabled="{Binding IsChecked, ElementName=FrozenBox}">
+                        <ComboBoxItem Content="30 seconds" Tag="30"/>
+                        <ComboBoxItem Content="1 minute" Tag="60"/>
+                        <ComboBoxItem Content="2 minutes" Tag="120"/>
+                        <ComboBoxItem Content="5 minutes" Tag="300"/>
+                    </ComboBox>
+                </StackPanel>
                 <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,16"
-                           Text="Reopens the same account in the same game. Closing a client yourself won't relaunch it. At most 3 relaunches per account every 10 minutes. Disconnects are detected from Roblox's log files."/>
+                           Text="Reopens the same account in the same game. Closing a client yourself won't relaunch it. At most 3 relaunches per account every 10 minutes. Disconnects are detected from Roblox's log files. Big games can freeze for a few seconds while loading, so frozen clients are only restarted after the time you pick. Stuck joining only applies to clients sent into a game (not ones opened on the home screen)."/>
 
                 <CheckBox x:Name="MinimizeBox" Content="Minimize the other clients when I switch to one" Margin="0,0,0,4"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="20,0,0,16"
@@ -136,7 +167,7 @@
                 </DockPanel>
                 <CheckBox x:Name="NotifyCrashBox" Content="When a client crashes or is relaunched" Margin="0,0,0,6"/>
                 <CheckBox x:Name="NotifyDisconnectBox" Content="When a client gets disconnected" Margin="0,0,0,6"/>
-                <CheckBox x:Name="NotifyExpiredBox" Content="When a saved login expires" Margin="0,0,0,16"/>
+                <CheckBox x:Name="NotifyExpiredBox" Content="When a saved login expires or an account gets banned" Margin="0,0,0,16"/>
 
                 <TextBlock Text="OTHER" Style="{StaticResource Section}"/>
                 <CheckBox x:Name="PresenceBox" Content="Show each account's online status" Margin="0,0,0,6"/>

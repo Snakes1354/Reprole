@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using System.Windows.Media;
 
 namespace Reprole.Models;
 
@@ -80,6 +81,21 @@ public sealed class Account : INotifyPropertyChanged
     private bool _followMain;
     private bool _isMain;
 
+    private int _launchOrder;
+
+    /// <summary>
+    /// Position in multi-account launches (1 opens first). 0 = no number: these open after the
+    /// numbered ones, in list order.
+    /// </summary>
+    public int LaunchOrder
+    {
+        get => _launchOrder;
+        set { _launchOrder = Math.Max(0, value); OnChanged(); OnChanged(nameof(HasLaunchOrder)); OnChanged(nameof(LaunchOrderText)); }
+    }
+
+    [JsonIgnore] public bool HasLaunchOrder => _launchOrder > 0;
+    [JsonIgnore] public string LaunchOrderText => $"#{_launchOrder}";
+
     /// <summary>Keep this account's Roblox window above other windows.</summary>
     public bool PinOnTop
     {
@@ -110,6 +126,37 @@ public sealed class Account : INotifyPropertyChanged
     {
         get => _isMain;
         set { _isMain = value; OnChanged(); }
+    }
+
+    // ----- Which server it's in (shown in the Server column) -----
+
+    private string _serverText = "";
+    private string _serverTooltip = "";
+    private string _serverColor = "Transparent";
+
+    [JsonIgnore] public string? ServerJobId { get; set; }
+    [JsonIgnore] public long ServerPlaceId { get; set; }
+
+    [JsonIgnore]
+    public string ServerText
+    {
+        get => _serverText;
+        set { _serverText = value; OnChanged(); }
+    }
+
+    [JsonIgnore]
+    public string ServerTooltip
+    {
+        get => _serverTooltip;
+        set { _serverTooltip = value; OnChanged(); }
+    }
+
+    /// <summary>Accounts in the same server share a colour.</summary>
+    [JsonIgnore]
+    public string ServerColor
+    {
+        get => _serverColor;
+        set { _serverColor = value; OnChanged(); }
     }
 
     public void SetGroups(IEnumerable<string> groups) =>
@@ -241,6 +288,33 @@ public sealed class Account : INotifyPropertyChanged
         set { _avatarUrl = value; OnChanged(); }
     }
 
+    private ImageSource? _avatarImage;
+
+    /// <summary>Headshot picture, from the local cache or freshly downloaded (not saved).</summary>
+    [JsonIgnore]
+    public ImageSource? AvatarImage
+    {
+        get => _avatarImage;
+        set { _avatarImage = value; OnChanged(); OnChanged(nameof(HasAvatar)); OnChanged(nameof(HasNoAvatar)); }
+    }
+
+    [JsonIgnore] public bool HasAvatar => _avatarImage != null;
+    [JsonIgnore] public bool HasNoAvatar => _avatarImage == null;
+
+    /// <summary>First letter of the name, shown when there's no picture.</summary>
+    [JsonIgnore]
+    public string Initial
+    {
+        get
+        {
+            var label = Label.TrimStart();
+            return label.Length == 0 ? "?" : char.ToUpperInvariant(label[0]).ToString();
+        }
+    }
+
+    /// <summary>When the account was removed (it stays in "Recently removed" for a while). Null for normal accounts.</summary>
+    public DateTime? RemovedAt { get; set; }
+
     /// <summary>Robux balance (loaded when the login is checked, not saved).</summary>
     [JsonIgnore]
     public long? Robux
@@ -280,6 +354,9 @@ public sealed class Account : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    private void OnChanged([CallerMemberName] string? name = null) =>
+    private void OnChanged([CallerMemberName] string? name = null)
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        if (name == nameof(Label)) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Initial)));
+    }
 }

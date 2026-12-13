@@ -9,7 +9,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>Reprole</AssemblyName>
     <RootNamespace>Reprole</RootNamespace>
-    <Version>1.10.0</Version>
+    <Version>1.14.0</Version>
     <Product>Reprole</Product>
     <Description>Run multiple Roblox accounts at the same time.</Description>
   </PropertyGroup>

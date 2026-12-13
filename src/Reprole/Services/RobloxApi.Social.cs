@@ -216,3 +216,61 @@ public static partial class RobloxApi
         throw new InvalidOperationException("Roblox signed out the other sessions but didn't send a new login.");
     }
 }
+
+public enum FriendResult { Done, AlreadyFriends, Captcha, LimitReached, Failed }
+
+public static partial class RobloxApi
+{
+    /// <summary>
+    /// Friendship status of the cookie's account with each of these users:
+    /// "Friends", "NotFriends", "RequestSent" or "RequestReceived".
+    /// </summary>
+    public static async Task<Dictionary<long, string>> GetFriendStatusesAsync(long userId, IEnumerable<long> others, string cookie)
+    {
+        var result = new Dictionary<long, string>();
+        foreach (var batch in others.Distinct().Chunk(50))
+        {
+            using var req = NewRequest(HttpMethod.Get,
+                $"https://friends.roblox.com/v1/users/{userId}/friends/statuses?userIds={string.Join(',', batch)}", cookie);
+            using var res = await Http.SendAsync(req);
+            if (res.StatusCode == HttpStatusCode.Unauthorized) throw new InvalidCookieException();
+            if (!res.IsSuccessStatusCode) continue;
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+            foreach (var s in doc.RootElement.GetProperty("data").EnumerateArray())
+                result[s.GetProperty("id").GetInt64()] = s.TryGetProperty("status", out var st) ? st.GetString() ?? "" : "";
+        }
+        return result;
+    }
+
+    /// <summary>Sends a friend request from the cookie's account to a user.</summary>
+    public static Task<FriendResult> SendFriendRequestAsync(long toUserId, string cookie) =>
+        FriendActionAsync($"https://friends.roblox.com/v1/users/{toUserId}/request-friendship", cookie,
+            new { friendshipOriginSourceType = "UserProfile" });
+
+    /// <summary>Accepts a friend request the cookie's account received from a user.</summary>
+    public static Task<FriendResult> AcceptFriendRequestAsync(long fromUserId, string cookie) =>
+        FriendActionAsync($"https://friends.roblox.com/v1/users/{fromUserId}/accept-friend-request", cookie, new { });
+
+    private static async Task<FriendResult> FriendActionAsync(string url, string cookie, object body)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            using var res = await PostWithCsrfAsync(url, cookie, body);
+            if (res.IsSuccessStatusCode) return FriendResult.Done;
+
+            var text = await res.Content.ReadAsStringAsync();
+            if (res.StatusCode == HttpStatusCode.TooManyRequests && attempt < 2)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10 * (attempt + 1)));
+                continue;
+            }
+            // Roblox asks for a captcha (a "challenge") it won't let an app solve.
+            if (res.Headers.Contains("rblx-challenge-id") || text.Contains("challenge", StringComparison.OrdinalIgnoreCase) ||
+                text.Contains("captcha", StringComparison.OrdinalIgnoreCase))
+                return FriendResult.Captcha;
+            if (text.Contains("already", StringComparison.OrdinalIgnoreCase)) return FriendResult.AlreadyFriends;
+            if (text.Contains("limit", StringComparison.OrdinalIgnoreCase)) return FriendResult.LimitReached;
+            return FriendResult.Failed;
+        }
+    }
+}

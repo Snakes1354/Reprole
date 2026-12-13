@@ -12,11 +12,13 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Low graphics for alts:** chosen accounts launch with Roblox's lowest graphics, so they lag your PC less.
 - **Server hop, rejoin and follow main:** move accounts to a different server, rejoin the exact same one, or have alts follow your main wherever it goes.
 - **Per-account frame rate and pin on top:** give your main 144 or 240 FPS while alts stay low, and keep a window above the rest.
-- **Avatars and Robux:** see each account's avatar and Robux balance. Logins are checked when Reprole starts.
+- **Avatars and Robux:** see each account's avatar (hover for a bigger picture) and Robux balance. Logins are checked when Reprole starts.
+- **Launch order and stop:** number accounts so a multi-launch always opens them in that order, and stop a long launch part-way.
+- **Undo remove:** removed accounts can be put back from **♻ Recently removed** for 30 days.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
 - **Window tools:** each Roblox window is named after its account, windows can be tiled in a grid, and clients you aren't using are muted.
-- **Auto-relaunch and auto-rejoin:** if a client crashes or gets disconnected, Reprole reopens it in the same game.
+- **Auto-relaunch and auto-rejoin:** if a client crashes, freezes or gets disconnected, Reprole reopens it in the same game.
 - **Anti-AFK:** stops Roblox kicking idle accounts after 20 minutes.
 - **Auto-minimize:** when you switch to a client, the others are minimized so they use less GPU.
 - **Ban check:** shows which accounts are banned or terminated, and warns before you launch them.
@@ -43,7 +45,8 @@ Keep Reprole.exe in a folder you own, like Desktop, Documents or Downloads, so i
 2. Click **Add via Roblox login** and log in. The window closes by itself and the account appears in the list.
    Repeat this for each account. Each login uses its own private browser session, so adding one account doesn't log out another.
 3. Select one or more accounts (Ctrl/Shift-click) and click **Launch**, or double-click an account.
-   When you launch several accounts, Reprole waits a few seconds between each client.
+   When you launch several accounts, Reprole waits a few seconds between each client. Click **■ Stop launching** to cancel the ones still waiting.
+   To always open them in the same order (for example, main first), give them a **launch order** number in **Edit details**.
 4. To go straight into a game, see **Joining a game** below.
 5. Keep Reprole open while you play. Multi-instance only works while Reprole is running.
 
@@ -83,12 +86,19 @@ Joining someone only works if their Roblox privacy settings let your accounts jo
 
 Right-click accounts that are in a game:
 
+- **Join server of ▸:** pick one of your other accounts that's in a game; the selected accounts join that exact server (they leave their current server first).
 - **Rejoin same server:** closes the client and joins the exact same server again (handy if it's glitched or lagging).
 - **Server hop:** moves the selected accounts together to a different public server of the same game, with room for all of them. Hop again for another one.
 - **Main account / Follow main account:** right-click your main and tick **Main account** (it gets a **MAIN** badge). Then tick **Follow main account** on your alts (they get a **⇢**).
   Every 10 seconds Reprole checks where your main is. When it moves to a new server (even if you joined from the website or your phone), the followers are moved into that server, and followers that aren't open are launched.
 
 Reprole knows an account's server from its client's log, or from Roblox's online status.
+
+### Server column
+
+The **Server** column shows which server each account is in: the start of the server ID, its player count (like `12/20`), and how many of your accounts are in it.
+Accounts in the same server share a coloured dot, so you can see at a glance who's together. Hover for the full server ID and the names. Right-click → **Copy server ID** to paste it in the Server ID box and send other accounts there.
+"Hidden" means the account is in a game but Roblox doesn't say which server.
 
 ### Account groups
 
@@ -118,12 +128,15 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 
 | Button | What it does |
 | --- | --- |
+| **🔑 Re-login expired…** | Opens the Roblox login for every account whose login expired, one after another, with the username filled in |
+| **🤝 Friend my accounts…** | Makes your accounts (the selected ones, or all) friends with each other: one sends the request and the other accepts. Roblox sometimes asks for a captcha; those pairs are listed so you can do them on roblox.com |
+| **♻ Recently removed…** | Puts back accounts you removed in the last 30 days, with their login. **Delete forever** erases them straight away |
 | **🧹 Clean up…** | Finds accounts whose login has expired or that are banned and removes the ones you tick |
 | Add via cookie | Adds an account from a pasted `.ROBLOSECURITY` cookie. |
 | Import cookies from file | Adds many accounts at once from a text file with one cookie per line (`user:pass:cookie` lines work too). |
-| Edit details | Sets an account's nickname, note, daily playtime limit and colour tag. Notes are shown under the name and are searchable. |
+| Edit details | Sets an account's nickname, note, colour tag, daily playtime limit and launch order. Notes are shown under the name and are searchable. Select several accounts to give them the same note, colour or playtime limit, or to number them 1, 2, 3… in list order. |
 | Check login | Checks that the saved logins still work. |
-| Remove | Removes an account from Reprole (the Roblox account itself is not deleted). |
+| Remove | Removes an account from Reprole (the Roblox account itself is not deleted). It stays in **♻ Recently removed** for 30 days. |
 | Close all Roblox | Closes every running Roblox client. |
 | Activity log | Shows what happened and when: launches, crashes, disconnects, relaunches, expired logins and errors. Also saved to `%APPDATA%\Reprole\activity.log`. |
 | Settings | Choose light or dark theme, set the wait between launches, turn the startup login check on or off, and export or import backups. |
@@ -141,6 +154,10 @@ Double-clicking an account whose login has expired offers to log in again. The u
   It doesn't relaunch clients you close yourself.
 - **Auto-rejoin:** if a client gets disconnected or kicked (error 277, 279, etc.), Reprole closes it and joins the same game again.
   Disconnects are detected by reading Roblox's log files in `%LOCALAPPDATA%\Roblox\logs`. Leaving a game yourself or teleporting doesn't count.
+- **Stuck joining:** if a client sent into a game still hasn't joined a server after 3 minutes (stuck on Roblox's starting or "joining" screen), Reprole closes it and tries again.
+  Choose the time (2 to 10 minutes) or turn it off in **Settings → Roblox windows**. It's worked out from Roblox's log files or the account's online status.
+- **Frozen clients:** if a Roblox window shows "Not responding" for 1 minute, Reprole closes it and joins the same game again.
+  Choose the time (30 seconds to 5 minutes) or turn it off in **Settings → Roblox windows**. Short freezes while a big game loads don't count.
 - Each account is relaunched at most 3 times every 10 minutes, so a broken game can't loop forever.
 - Right-click an account and choose **Close this account's client** to close just that one.
 
@@ -215,6 +232,11 @@ When Reprole closes, every client goes back to normal settings and any muted cli
 For even less lag, in each background client open Roblox's in-game **Settings** and lower
 **Graphics Quality** and **Maximum Frame Rate**.
 
+### Regular login checks
+
+Reprole checks every account's login and ban status when it starts, and again every 6 hours in the background (**Settings → Launching → Check logins and bans every**).
+If a login has expired or an account was banned since the last check, a red alert appears at the top with **Show them**, and Reprole's taskbar button flashes. Discord is told too, if notifications are set up.
+
 ### Pin on top
 
 Right-click an account → **Pin window on top** keeps its Roblox window above every other window (📌). Pinned windows are never auto-minimized.
@@ -284,6 +306,7 @@ A `.ROBLOSECURITY` cookie gives full access to an account, though, so Reprole pr
 - **Login window:** the built-in Roblox login doesn't save or autofill passwords and only opens roblox.com pages. Its temporary browser data, including its copy of the login, is wiped right after you log in.
 - **Pasting cookies:** **Add via cookie** hides what you paste and clears it from the clipboard. After **Import cookies from file**, Reprole offers to wipe and delete that file, since it has your logins in plain text.
 - **Backups** are encrypted with AES-256-GCM and your backup password (600,000 PBKDF2 rounds).
+- **Removed accounts** stay in **♻ Recently removed** (encrypted like the others) for 30 days so you can undo a mistake, then they're erased. To erase one sooner, use **Delete forever** there.
 - Logs, Discord notifications and the activity log never contain logins.
 
 Never share a cookie, your `accounts.dat` file, or a `.reprole` backup.
