@@ -72,7 +72,44 @@ public sealed class Account : INotifyPropertyChanged
     public bool LowGraphics
     {
         get => _lowGraphics;
-        set { _lowGraphics = value; OnChanged(); }
+        set { _lowGraphics = value; OnChanged(); OnChanged(nameof(HasFpsCap)); }
+    }
+
+    private bool _pinOnTop;
+    private int _fpsCap;
+    private bool _followMain;
+    private bool _isMain;
+
+    /// <summary>Keep this account's Roblox window above other windows.</summary>
+    public bool PinOnTop
+    {
+        get => _pinOnTop;
+        set { _pinOnTop = value; OnChanged(); }
+    }
+
+    /// <summary>Frame rate cap to launch with (0 = don't change). Low-graphics alts use the alt cap instead.</summary>
+    public int FpsCap
+    {
+        get => _fpsCap;
+        set { _fpsCap = value; OnChanged(); OnChanged(nameof(HasFpsCap)); OnChanged(nameof(FpsCapText)); }
+    }
+
+    [JsonIgnore] public bool HasFpsCap => _fpsCap > 0 && !_lowGraphics;
+    [JsonIgnore] public string FpsCapText => $"{_fpsCap} FPS";
+
+    /// <summary>Automatically join whatever server the main account joins.</summary>
+    public bool FollowMain
+    {
+        get => _followMain;
+        set { _followMain = value; OnChanged(); }
+    }
+
+    /// <summary>This is the main account (saved in settings, set by the main window).</summary>
+    [JsonIgnore]
+    public bool IsMain
+    {
+        get => _isMain;
+        set { _isMain = value; OnChanged(); }
     }
 
     public void SetGroups(IEnumerable<string> groups) =>

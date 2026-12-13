@@ -7,8 +7,8 @@ namespace Reprole.Services;
 
 /// <summary>
 /// Saves accounts and settings under %APPDATA%\Reprole.
-/// Accounts (which contain login cookies) are encrypted with Windows DPAPI,
-/// so the file can only be read by the same Windows user on the same PC.
+/// Accounts (which contain login cookies) are encrypted with Windows DPAPI, so the file can only
+/// be read by the same Windows user on the same PC, and optionally with a master password too.
 /// </summary>
 public static class Storage
 {
@@ -22,20 +22,167 @@ public static class Storage
     private static string SettingsPath => Path.Combine(Folder, "settings.json");
     private static string ClientsPath => Path.Combine(Folder, "clients.json");
 
+    // ----- Accounts -----
+    //
+    // accounts.dat is always encrypted with Windows DPAPI (only this Windows user on this PC can
+    // open it). With a master password, the accounts are first encrypted with AES-256-GCM using a
+    // key made from the password (PBKDF2-SHA256, 600,000 rounds), so other programs running as you
+    // can't read them without the password either.
+
+    private static readonly byte[] PasswordMagic = Encoding.ASCII.GetBytes("RPRLMP1\0");
+    public const int PasswordIterations = 600_000;
+
+    private static byte[]? _masterKey;
+    private static byte[]? _masterSalt;
+    private static int _masterIterations;
+
+    /// <summary>True while a master password is set and unlocked.</summary>
+    public static bool HasMasterPassword => _masterKey != null;
+
+    /// <summary>The unlocked key, for handing to the new version after an automatic update.</summary>
+    public static byte[]? MasterKeyForHandoff => _masterKey?.ToArray();
+
+    public static bool AccountsFileExists => File.Exists(AccountsPath);
+
+    /// <summary>Whether accounts.dat is protected by a master password (and so needs unlocking).</summary>
+    public static bool AccountsNeedPassword()
+    {
+        if (!File.Exists(AccountsPath)) return false;
+        var plain = ProtectedData.Unprotect(File.ReadAllBytes(AccountsPath), Entropy, DataProtectionScope.CurrentUser);
+        return plain.AsSpan().StartsWith(PasswordMagic);
+    }
+
     public static List<Account> LoadAccounts()
     {
         if (!File.Exists(AccountsPath)) return new();
-        var encrypted = File.ReadAllBytes(AccountsPath);
-        var plain = ProtectedData.Unprotect(encrypted, Entropy, DataProtectionScope.CurrentUser);
+        var plain = ProtectedData.Unprotect(File.ReadAllBytes(AccountsPath), Entropy, DataProtectionScope.CurrentUser);
+        if (plain.AsSpan().StartsWith(PasswordMagic))
+        {
+            if (_masterKey == null) throw new InvalidOperationException("The accounts are locked with a master password.");
+            plain = DecryptWithKey(plain, _masterKey, out _, out _);
+        }
         return JsonSerializer.Deserialize<List<Account>>(plain, Json) ?? new();
     }
 
     public static void SaveAccounts(IEnumerable<Account> accounts)
     {
         var plain = JsonSerializer.SerializeToUtf8Bytes(accounts.ToList(), Json);
+        if (_masterKey != null) plain = EncryptWithKey(plain, _masterKey, _masterSalt!, _masterIterations);
         var encrypted = ProtectedData.Protect(plain, Entropy, DataProtectionScope.CurrentUser);
         WriteAtomic(AccountsPath, encrypted);
     }
+
+    /// <summary>Unlocks accounts.dat with the master password. Slow on purpose (about half a second).</summary>
+    public static bool TryUnlock(string password)
+    {
+        var inner = ReadInner();
+        if (inner == null) return false;
+        var (salt, iterations) = ReadHeader(inner);
+        var key = DeriveKey(password, salt, iterations);
+        return TryUnlockWithKey(key);
+    }
+
+    /// <summary>Unlocks with an already-derived key (handed over by the previous version after an update).</summary>
+    public static bool TryUnlockWithKey(byte[] key)
+    {
+        var inner = ReadInner();
+        if (inner == null) return false;
+        try
+        {
+            DecryptWithKey(inner, key, out var salt, out var iterations);
+            _masterKey = key;
+            _masterSalt = salt;
+            _masterIterations = iterations;
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Checks a password against the current master password (for changing or removing it).</summary>
+    public static bool CheckPassword(string password) =>
+        _masterKey != null &&
+        CryptographicOperations.FixedTimeEquals(DeriveKey(password, _masterSalt!, _masterIterations), _masterKey);
+
+    /// <summary>Sets (or changes) the master password and re-saves the accounts with it.</summary>
+    public static void SetMasterPassword(string password, IEnumerable<Account> accounts)
+    {
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var key = DeriveKey(password, salt, PasswordIterations);
+        var (oldKey, oldSalt, oldIterations) = (_masterKey, _masterSalt, _masterIterations);
+        (_masterKey, _masterSalt, _masterIterations) = (key, salt, PasswordIterations);
+        try { SaveAccounts(accounts); }
+        catch
+        {
+            (_masterKey, _masterSalt, _masterIterations) = (oldKey, oldSalt, oldIterations);
+            throw;
+        }
+    }
+
+    /// <summary>Removes the master password (accounts stay protected by DPAPI).</summary>
+    public static void RemoveMasterPassword(IEnumerable<Account> accounts)
+    {
+        var (oldKey, oldSalt, oldIterations) = (_masterKey, _masterSalt, _masterIterations);
+        (_masterKey, _masterSalt, _masterIterations) = (null, null, 0);
+        try { SaveAccounts(accounts); }
+        catch
+        {
+            (_masterKey, _masterSalt, _masterIterations) = (oldKey, oldSalt, oldIterations);
+            throw;
+        }
+    }
+
+    /// <summary>Moves accounts.dat aside (kept, not deleted) so Reprole can start with no accounts.</summary>
+    public static string SetAccountsFileAside(string reason)
+    {
+        var aside = Path.Combine(Folder, $"accounts.{reason}-{DateTime.Now:yyyyMMdd-HHmmss}.dat");
+        File.Move(AccountsPath, aside);
+        return aside;
+    }
+
+    private static byte[]? ReadInner()
+    {
+        if (!File.Exists(AccountsPath)) return null;
+        var plain = ProtectedData.Unprotect(File.ReadAllBytes(AccountsPath), Entropy, DataProtectionScope.CurrentUser);
+        return plain.AsSpan().StartsWith(PasswordMagic) ? plain : null;
+    }
+
+    // Layout: magic(8) | iterations(4) | salt(16) | nonce(12) | tag(16) | ciphertext
+    private const int HeaderSize = 8 + 4 + 16 + 12 + 16;
+
+    private static (byte[] Salt, int Iterations) ReadHeader(byte[] data)
+    {
+        if (data.Length < HeaderSize) throw new CryptographicException("The accounts file is damaged.");
+        var iterations = BitConverter.ToInt32(data, 8);
+        return (data[12..28], iterations);
+    }
+
+    private static byte[] EncryptWithKey(byte[] plain, byte[] key, byte[] salt, int iterations)
+    {
+        var output = new byte[HeaderSize + plain.Length];
+        PasswordMagic.CopyTo(output, 0);
+        BitConverter.GetBytes(iterations).CopyTo(output, 8);
+        salt.CopyTo(output, 12);
+        var nonce = RandomNumberGenerator.GetBytes(12);
+        nonce.CopyTo(output, 28);
+        using var aes = new AesGcm(key, 16);
+        aes.Encrypt(nonce, plain, output.AsSpan(HeaderSize), output.AsSpan(40, 16));
+        return output;
+    }
+
+    private static byte[] DecryptWithKey(byte[] data, byte[] key, out byte[] salt, out int iterations)
+    {
+        (salt, iterations) = ReadHeader(data);
+        var plain = new byte[data.Length - HeaderSize];
+        using var aes = new AesGcm(key, 16);
+        aes.Decrypt(data.AsSpan(28, 12), data.AsSpan(HeaderSize), data.AsSpan(40, 16), plain);
+        return plain;
+    }
+
+    private static byte[] DeriveKey(string password, byte[] salt, int iterations) =>
+        Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password), salt, iterations, HashAlgorithmName.SHA256, 32);
 
     public static AppSettings LoadSettings()
     {

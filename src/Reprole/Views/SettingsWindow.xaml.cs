@@ -47,6 +47,9 @@ public partial class SettingsWindow : Window
         AntiAfkBox.IsChecked = settings.AntiAfkEnabled;
         AfkSlider.Value = Math.Clamp(settings.AntiAfkIntervalMinutes, 1, 19);
         OnAfkChanged(this, null!);
+        AutoLockBox.SelectedItem = AutoLockBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == settings.AutoLockMinutes.ToString()) ?? AutoLockBox.Items[0];
+        UpdateSecurityUi();
         AltFpsBox.SelectedItem = AltFpsBox.Items.Cast<ComboBoxItem>()
             .FirstOrDefault(i => (string)i.Tag == settings.AltFpsCap.ToString()) ?? AltFpsBox.Items[1];
         AfkKeyBox.SelectedItem = AfkKeyBox.Items.Cast<ComboBoxItem>()
@@ -145,6 +148,7 @@ public partial class SettingsWindow : Window
         _settings.AntiAfkEnabled = AntiAfkBox.IsChecked == true;
         _settings.AntiAfkIntervalMinutes = (int)AfkSlider.Value;
         _settings.AntiAfkKey = (AfkKeyBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Space";
+        _settings.AutoLockMinutes = int.TryParse((AutoLockBox.SelectedItem as ComboBoxItem)?.Tag as string, out var lockMinutes) ? lockMinutes : 0;
         _settings.AltFpsCap = int.TryParse((AltFpsBox.SelectedItem as ComboBoxItem)?.Tag as string, out var fps) ? fps : 30;
         _settings.AntiAfkMethod = (AfkMethodBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Quiet";
         _settings.NotifyCrashes = NotifyCrashBox.IsChecked == true;
@@ -253,5 +257,39 @@ public partial class SettingsWindow : Window
         UpdateResultText.Text = "Checking…";
         try { UpdateResultText.Text = await main.CheckForUpdatesAsync(manual: true); }
         finally { CheckUpdateButton.IsEnabled = true; }
+    }
+
+    // ----- Security -----
+
+    private void UpdateSecurityUi()
+    {
+        var on = Storage.HasMasterPassword;
+        SecurityText.Text = on
+            ? "Master password is on: your saved logins can't be opened without it, even by other programs on this PC. " +
+              "Reprole never sees or stores your Roblox passwords."
+            : "Master password is off: your saved logins are encrypted for your Windows user, but any program running as you could read them. " +
+              "Set a master password so nobody can open them without it. (Reprole never sees or stores your Roblox passwords.)";
+        SetPasswordButton.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        ChangePasswordButton.Visibility = RemovePasswordButton.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        AutoLockPanel.IsEnabled = on;
+        (Owner as MainWindow)?.UpdateLockUi();
+    }
+
+    private void OnSetPasswordClick(object sender, RoutedEventArgs e)
+    {
+        SecurityDialogs.SetMasterPassword(this, _accounts);
+        UpdateSecurityUi();
+    }
+
+    private void OnChangePasswordClick(object sender, RoutedEventArgs e)
+    {
+        SecurityDialogs.ChangeMasterPassword(this, _accounts);
+        UpdateSecurityUi();
+    }
+
+    private void OnRemovePasswordClick(object sender, RoutedEventArgs e)
+    {
+        SecurityDialogs.RemoveMasterPassword(this, _accounts);
+        UpdateSecurityUi();
     }
 }

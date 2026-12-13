@@ -3,11 +3,25 @@ using Reprole.Models;
 
 namespace Reprole.Services;
 
+/// <summary>What a client should launch with: lowest graphics, and/or a frame rate cap.</summary>
+public sealed record GraphicsProfile(bool Low, int FpsCap)
+{
+    public static readonly GraphicsProfile Normal = new(false, 0);
+    public bool IsNormal => !Low && FpsCap <= 0;
+
+    public static GraphicsProfile For(Account account, AppSettings settings) =>
+        account.LowGraphics ? new(true, settings.AltFpsCap) : new(false, account.FpsCap);
+
+    public override string ToString() =>
+        IsNormal ? "normal graphics" : string.Join(", ",
+            new[] { Low ? "low graphics" : null, FpsCap > 0 ? $"{FpsCap} FPS" : null }.Where(x => x != null));
+}
+
 /// <summary>
-/// "Low graphics for alts". Roblox keeps its graphics settings in one file shared by every client
-/// (%LOCALAPPDATA%\Roblox\GlobalBasicSettings_NN.xml) and reads it when a client starts. Just before
-/// an alt launches, Reprole sets the lowest graphics quality (and an optional frame rate cap) in that
-/// file; afterwards it puts the user's own settings back, so their normal clients aren't affected.
+/// Per-account graphics ("low graphics for alts" and frame rate caps). Roblox keeps its graphics
+/// settings in one file shared by every client (%LOCALAPPDATA%\Roblox\GlobalBasicSettings_NN.xml)
+/// and reads it when a client starts. Just before a client launches, Reprole writes that account's
+/// settings into the file; afterwards it puts the user's own settings back.
 /// </summary>
 public static class RobloxGraphics
 {
@@ -24,8 +38,8 @@ public static class RobloxGraphics
 
     private static readonly object Gate = new();
 
-    /// <summary>The settings Reprole last wrote: true = low, false = normal, null = unknown.</summary>
-    public static bool? LastApplied { get; private set; }
+    /// <summary>Frame rate caps Reprole gives accounts, so a client writing one back isn't taken as your own setting.</summary>
+    public static HashSet<int> ReproleCaps { get; set; } = new();
 
     public static string? FindSettingsFile()
     {
@@ -40,38 +54,45 @@ public static class RobloxGraphics
         catch (Exception) { return null; }
     }
 
-    /// <summary>Sets low or normal graphics for the client about to launch. Returns an error message, or null.</summary>
-    public static string? Prepare(bool low, AppSettings settings)
+    /// <summary>Writes the settings for the client about to launch. Returns an error message, or null.</summary>
+    public static string? Prepare(GraphicsProfile profile, AppSettings settings)
     {
         lock (Gate)
         {
             var file = FindSettingsFile();
-            if (file == null) return low ? "Roblox's settings file wasn't found (open Roblox once first)." : null;
+            if (file == null) return profile.IsNormal ? null : "Roblox's settings file wasn't found (open Roblox once first).";
             try
             {
                 var text = File.ReadAllText(file);
                 Remember(text, settings);
 
-                string updated;
-                if (low)
+                Dictionary<string, string> values;
+                if (profile.IsNormal)
                 {
-                    var values = new Dictionary<string, string> { ["SavedQualityLevel"] = "1", ["GraphicsQualityLevel"] = "1" };
-                    if (settings.AltFpsCap > 0) values["FramerateCap"] = settings.AltFpsCap.ToString();
-                    updated = Apply(text, values);
+                    if (settings.NormalGraphics == null || settings.LastWrittenGraphics == null && !IsLow(text)) return null;
+                    values = settings.NormalGraphics;
                 }
                 else
                 {
-                    if (!IsLow(text) || settings.NormalGraphics == null) { LastApplied = false; return null; }
-                    updated = Apply(text, settings.NormalGraphics);
+                    // Start from the user's own settings, then change what this account needs.
+                    values = new Dictionary<string, string>(settings.NormalGraphics ?? new());
+                    if (profile.Low)
+                    {
+                        values["SavedQualityLevel"] = "1";
+                        values["GraphicsQualityLevel"] = "1";
+                    }
+                    if (profile.FpsCap > 0) values["FramerateCap"] = profile.FpsCap.ToString();
                 }
 
+                var updated = Apply(text, values);
                 if (updated != text)
                 {
                     if (File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly))
                         return "Roblox's settings file is read-only, so graphics can't be changed.";
                     File.WriteAllText(file, updated);
                 }
-                LastApplied = low;
+                settings.LastWrittenGraphics = profile.IsNormal ? null : values;
+                Storage.SaveSettings(settings);
                 return null;
             }
             catch (Exception ex)
@@ -81,10 +102,10 @@ public static class RobloxGraphics
         }
     }
 
-    /// <summary>Puts the user's own graphics settings back if the file still has the low ones.</summary>
-    public static void RestoreNormal(AppSettings settings) => Prepare(low: false, settings);
+    /// <summary>Puts the user's own graphics settings back if Reprole changed them.</summary>
+    public static void RestoreNormal(AppSettings settings) => Prepare(GraphicsProfile.Normal, settings);
 
-    /// <summary>Saves the user's own settings, unless the file currently has Reprole's low ones.</summary>
+    /// <summary>Saves the user's own settings, unless the file has settings Reprole wrote.</summary>
     private static void Remember(string text, AppSettings settings)
     {
         if (IsLow(text)) return;
@@ -92,9 +113,26 @@ public static class RobloxGraphics
             .Where(k => k.Value != null)
             .ToDictionary(k => k.Name, k => k.Value!);
         if (current.Count == 0) return;
-        if (settings.NormalGraphics != null && settings.NormalGraphics.Count == current.Count &&
-            settings.NormalGraphics.All(kv => current.TryGetValue(kv.Key, out var v) && v == kv.Value)) return;
+
+        static bool Same(IReadOnlyDictionary<string, string> a, IReadOnlyDictionary<string, string> b) =>
+            a.Where(kv => b.ContainsKey(kv.Key)).All(kv => b[kv.Key] == kv.Value);
+
+        if (settings.LastWrittenGraphics != null && Same(current, settings.LastWrittenGraphics)) return; // still Reprole's
+
+        // A client Reprole launched with a frame rate cap wrote it back when it closed: still Reprole's.
+        if (settings.NormalGraphics is { } normal && current.TryGetValue("FramerateCap", out var cap) &&
+            int.TryParse(cap, out var capValue) && ReproleCaps.Contains(capValue) &&
+            normal.GetValueOrDefault("FramerateCap") != cap &&
+            current.Where(kv => kv.Key != "FramerateCap").All(kv => normal.GetValueOrDefault(kv.Key) == kv.Value))
+        {
+            settings.LastWrittenGraphics = current;
+            return;
+        }
+        if (settings.NormalGraphics != null && settings.LastWrittenGraphics == null &&
+            settings.NormalGraphics.Count == current.Count && Same(current, settings.NormalGraphics)) return; // unchanged
+
         settings.NormalGraphics = current;
+        settings.LastWrittenGraphics = null;
         Storage.SaveSettings(settings);
     }
 

@@ -187,3 +187,32 @@ public static partial class RobloxApi
         return ids;
     }
 }
+
+public static partial class RobloxApi
+{
+    /// <summary>
+    /// Signs the account out of every other device and browser, and returns the new login cookie
+    /// Roblox issues for Reprole. Any copy of the old cookie (for example a stolen one) stops working.
+    /// </summary>
+    public static async Task<string> SignOutOtherSessionsAsync(string cookie)
+    {
+        using var res = await PostWithCsrfAsync(
+            "https://auth.roblox.com/v1/logoutfromallsessionsandreauthenticate", cookie, new { });
+        if (!res.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Roblox didn't sign out the other sessions ({(int)res.StatusCode}).");
+
+        if (res.Headers.TryGetValues("Set-Cookie", out var setCookies))
+        {
+            foreach (var header in setCookies)
+            {
+                const string prefix = ".ROBLOSECURITY=";
+                if (!header.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                var value = header[prefix.Length..];
+                var end = value.IndexOf(';');
+                if (end >= 0) value = value[..end];
+                if (value.Length > 100) return value;
+            }
+        }
+        throw new InvalidOperationException("Roblox signed out the other sessions but didn't send a new login.");
+    }
+}

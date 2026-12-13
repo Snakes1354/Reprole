@@ -142,13 +142,32 @@
                 <CheckBox x:Name="PresenceBox" Content="Show each account's online status" Margin="0,0,0,6"/>
 
                 <TextBlock Text="UPDATES" Style="{StaticResource Section}"/>
-                <CheckBox x:Name="UpdatesBox" Content="Check for new versions of Reprole (on start and every 6 hours)" Margin="0,0,0,6"/>
+                <CheckBox x:Name="UpdatesBox" Content="Check for new versions of Reprole (on start and every 30 minutes)" Margin="0,0,0,6"/>
                 <CheckBox x:Name="AutoUpdateBox" Content="Install updates automatically" Margin="0,0,0,6"
                           IsEnabled="{Binding IsChecked, ElementName=UpdatesBox}"
                           ToolTip="Reprole downloads the new version, checks its SHA-256 fingerprint, and restarts. Your Roblox clients keep running."/>
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,16">
                     <Button x:Name="CheckUpdateButton" Content="Check for updates now" Margin="0,0,10,0" Click="OnCheckUpdateClick"/>
                     <TextBlock x:Name="UpdateResultText" Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300"/>
+                </StackPanel>
+
+                <TextBlock Text="SECURITY" Style="{StaticResource Section}"/>
+                <TextBlock x:Name="SecurityText" Style="{StaticResource Hint}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button x:Name="SetPasswordButton" Content="Set master password…" Margin="0,0,8,0" Click="OnSetPasswordClick"/>
+                    <Button x:Name="ChangePasswordButton" Content="Change…" Margin="0,0,8,0" Click="OnChangePasswordClick"/>
+                    <Button x:Name="RemovePasswordButton" Content="Remove…" Margin="0" Click="OnRemovePasswordClick"/>
+                </StackPanel>
+                <StackPanel x:Name="AutoLockPanel" Orientation="Horizontal" Margin="0,0,0,16">
+                    <TextBlock Text="Lock Reprole after" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox x:Name="AutoLockBox" Width="190" Height="30"
+                              ToolTip="Hides Reprole until your master password is typed. Roblox windows, anti-AFK and auto-relaunch keep working.">
+                        <ComboBoxItem Content="Never" Tag="0"/>
+                        <ComboBoxItem Content="5 minutes away" Tag="5"/>
+                        <ComboBoxItem Content="15 minutes away" Tag="15"/>
+                        <ComboBoxItem Content="30 minutes away" Tag="30"/>
+                        <ComboBoxItem Content="1 hour away" Tag="60"/>
+                    </ComboBox>
                 </StackPanel>
 
                 <TextBlock Text="BACKUP" Style="{StaticResource Section}"/>

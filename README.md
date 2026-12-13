@@ -10,6 +10,8 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Join a user and friends online:** see which friends of your accounts are playing, and join them or anyone by username.
 - **Account groups:** save sets of accounts (like "Farm alts") and launch a whole group in one go.
 - **Low graphics for alts:** chosen accounts launch with Roblox's lowest graphics, so they lag your PC less.
+- **Server hop, rejoin and follow main:** move accounts to a different server, rejoin the exact same one, or have alts follow your main wherever it goes.
+- **Per-account frame rate and pin on top:** give your main 144 or 240 FPS while alts stay low, and keep a window above the rest.
 - **Avatars and Robux:** see each account's avatar and Robux balance. Logins are checked when Reprole starts.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
@@ -77,6 +79,17 @@ Click **👥 Friends / join a user**:
 You can also type `@username`, or paste a profile link like `roblox.com/users/123/profile`, into the Game box.
 Joining someone only works if their Roblox privacy settings let your accounts join them. For most people that means your accounts need to be their friends.
 
+### Rejoin, server hop and following your main
+
+Right-click accounts that are in a game:
+
+- **Rejoin same server:** closes the client and joins the exact same server again (handy if it's glitched or lagging).
+- **Server hop:** moves the selected accounts together to a different public server of the same game, with room for all of them. Hop again for another one.
+- **Main account / Follow main account:** right-click your main and tick **Main account** (it gets a **MAIN** badge). Then tick **Follow main account** on your alts (they get a **⇢**).
+  Every 10 seconds Reprole checks where your main is. When it moves to a new server (even if you joined from the website or your phone), the followers are moved into that server, and followers that aren't open are launched.
+
+Reprole knows an account's server from its client's log, or from Roblox's online status.
+
 ### Account groups
 
 Select accounts, right-click, and choose **Groups → New group with selected…**. Use the same menu to add accounts to, or remove them from, existing groups.
@@ -85,6 +98,8 @@ Pick a group in the drop-down next to the search box. That shows only that group
 ### Low graphics for alts
 
 Right-click accounts and tick **Low graphics (alt)**. They get a **LOW** badge and launch with Roblox's lowest graphics quality, plus a frame rate cap (30 FPS by default; change it in **Settings → Low graphics for alts**).
+
+**Frame rate cap:** right-click accounts → **Frame rate cap** to launch them at 60, 120, 144 or 240 FPS (for example your main), shown as a purple badge. Low-graphics alts use the alt cap from Settings instead.
 
 Roblox keeps one graphics settings file for all clients, so Reprole sets low graphics just before an alt starts. Then it puts your own settings back, so your main account looks normal. When you launch a mix, your normal accounts open first and the alts after them. If you change graphics inside an alt's Roblox window, that alt keeps the change until it closes.
 
@@ -103,6 +118,7 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 
 | Button | What it does |
 | --- | --- |
+| **🧹 Clean up…** | Finds accounts whose login has expired or that are banned and removes the ones you tick |
 | Add via cookie | Adds an account from a pasted `.ROBLOSECURITY` cookie. |
 | Import cookies from file | Adds many accounts at once from a text file with one cookie per line (`user:pass:cookie` lines work too). |
 | Edit details | Sets an account's nickname, note, daily playtime limit and colour tag. Notes are shown under the name and are searchable. |
@@ -199,9 +215,13 @@ When Reprole closes, every client goes back to normal settings and any muted cli
 For even less lag, in each background client open Roblox's in-game **Settings** and lower
 **Graphics Quality** and **Maximum Frame Rate**.
 
+### Pin on top
+
+Right-click an account → **Pin window on top** keeps its Roblox window above every other window (📌). Pinned windows are never auto-minimized.
+
 ### Updates
 
-Reprole checks for a new version when it starts and every 6 hours after that. When it finds one, it:
+Reprole checks for a new version when it starts and every 30 minutes after that. The version you have is shown in the window title. When it finds one, it:
 
 1. waits for any launch in progress to finish,
 2. downloads the new Reprole.exe and checks it against the SHA-256 fingerprint published with the release (it won't install a file that doesn't match),
@@ -209,7 +229,9 @@ Reprole checks for a new version when it starts and every 6 hours after that. Wh
 
 Your Roblox clients keep running throughout, and the new version picks them up again.
 
-To be asked first instead, turn off **Settings → Install updates automatically**. A banner will then show **Update now** when a version is out. **Settings → Check for updates now** checks straight away.
+If a download drops, it retries. If GitHub can't be reached, the reason goes in the activity log and Reprole tries again in 30 minutes. **Settings → Check for updates now** checks and installs straight away.
+
+To be asked first instead, turn off **Settings → Install updates automatically**. A banner will then show **Update now** when a version is out.
 
 If the update can't be installed (for example, Reprole.exe is in a folder like Program Files that Windows won't let it change), the banner offers **Download manually**.
 
@@ -224,9 +246,11 @@ The backup is encrypted with AES-256, and only that password opens it.
 ## How it works
 
 - **Multi-instance:** when Roblox starts, it creates a named lock (`ROBLOX_singletonEvent`, and `ROBLOX_singletonMutex` in older versions)
-  that allows only one client at a time. Reprole takes both names first, so Roblox can't create its lock and each new client starts alongside the others.
+  that allows only one client at a time: a new client that finds it tells the old one to close. Reprole does two things:
+  it takes those names first so Roblox can't create the lock, and it closes the lock inside every running client
+  (like Process Explorer's "Close Handle"). It does this before each launch and keeps checking in the background, so clients you open from the website are covered too.
 - **Launching:** Reprole uses the saved login to get a one-time authentication ticket from `auth.roblox.com`, then starts the Roblox player with it, the same way the website's Play button does.
-- **Storage:** accounts are kept in `%APPDATA%\Reprole\accounts.dat`, encrypted with Windows DPAPI. Only your Windows user on this PC can decrypt the file.
+- **Storage:** accounts are kept in `%APPDATA%\Reprole\accounts.dat`, encrypted with Windows DPAPI, so only your Windows user on this PC can decrypt the file. With a master password, they're also encrypted with AES-256-GCM using a key made from your password (PBKDF2-SHA256, 600,000 rounds).
 
 ## Troubleshooting multi-instance
 
@@ -235,22 +259,34 @@ The dot next to **Multi-instance** (top right) shows its state:
 | Dot | Meaning |
 | --- | --- |
 | Green | On: open as many clients as you like. |
-| Orange | Waiting: a Roblox window that was open **before** Reprole started is blocking it. Close that window (or click **Close all Roblox**) and the dot turns green on its own. |
+| Orange | Turning on: Reprole is removing the lock from Roblox windows that were open before it started. It normally turns green within a few seconds. |
 | Grey | Off: each new client closes the previous one. Tick the box to turn it on. |
 
 Things to know:
 
-- **Start Reprole before Roblox.** If Roblox is already open, Reprole offers to close it when you launch.
+- **Roblox windows opened before Reprole** are fine: Reprole removes their lock too.
 - **Keep Reprole open while you play.** Closing Reprole doesn't close your clients, but new ones opened afterwards will close the old ones.
 - If a client closes by itself right after you open another one, Reprole tells you in the status bar and the **Activity log**.
   That means Roblox still enforced one client at a time, usually because a Roblox update changed how it does that. Check for a newer Reprole.
+  `%APPDATA%\Reprole\multiinstance.log` lists the lock objects Reprole saw in each client. Send that file when reporting the problem.
 - The Microsoft Store version of Roblox isn't supported. Install Roblox from roblox.com.
 - Other multi-instance tools (for example Bloxstrap's multi-instance setting) can run alongside Reprole.
 
 ## Security
 
-A `.ROBLOSECURITY` cookie gives full access to an account. Never share it, your `accounts.dat` file, or a `.reprole` backup.
-If you think a cookie has leaked, log out of all sessions on roblox.com (**Settings → Security → Log out of all other sessions**). That makes every saved cookie stop working.
+**Reprole never sees or stores your Roblox passwords.** When you use **Add via Roblox login**, you type your password into Roblox's own login page. Reprole only keeps the login cookie Roblox gives back.
+A `.ROBLOSECURITY` cookie gives full access to an account, though, so Reprole protects it:
+
+- **Master password (recommended):** **Settings → Security → Set master password**. Your saved logins are then encrypted with a key made from your password, so nobody can open them without it. That includes other programs running on your Windows account, which could otherwise read them. You type it when Reprole starts.
+  After 5 wrong tries, Reprole makes you wait before trying again. **If you forget it, the accounts can't be recovered.** You'd add them again (or import a backup), so keep a backup too.
+- **Lock:** with a master password, the **🔒 Lock** button hides Reprole until the password is typed. **Settings → Security → Lock Reprole after** does it automatically when you're away. Roblox windows, anti-AFK, auto-relaunch and updates keep working while it's locked.
+- **Sign out everywhere else:** if you think someone has an account's login, right-click it and choose **Sign out everywhere else…**. Every other copy of the login (including a stolen one) stops working, and Reprole gets a fresh one.
+- **Login window:** the built-in Roblox login doesn't save or autofill passwords and only opens roblox.com pages. Its temporary browser data, including its copy of the login, is wiped right after you log in.
+- **Pasting cookies:** **Add via cookie** hides what you paste and clears it from the clipboard. After **Import cookies from file**, Reprole offers to wipe and delete that file, since it has your logins in plain text.
+- **Backups** are encrypted with AES-256-GCM and your backup password (600,000 PBKDF2 rounds).
+- Logs, Discord notifications and the activity log never contain logins.
+
+Never share a cookie, your `accounts.dat` file, or a `.reprole` backup.
 
 ## Building from source
 

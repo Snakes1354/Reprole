@@ -85,6 +85,14 @@ public sealed class AppSettings
     /// <summary>Download and install new versions automatically (Reprole restarts; clients keep running).</summary>
     public bool AutoInstallUpdates { get; set; } = true;
 
+    // ----- Security -----
+
+    /// <summary>Lock Reprole after this many minutes without using the PC (0 = never). Needs a master password.</summary>
+    public int AutoLockMinutes { get; set; }
+
+    /// <summary>The one-time "set a master password?" question has been asked.</summary>
+    public bool OfferedMasterPassword { get; set; }
+
     // ----- Joining -----
 
     /// <summary>Favourite games, shown as one-click buttons above the Game box.</summary>
@@ -109,6 +117,12 @@ public sealed class AppSettings
 
     /// <summary>The user's own Roblox graphics settings, put back for accounts that aren't alts.</summary>
     public Dictionary<string, string>? NormalGraphics { get; set; }
+
+    /// <summary>The graphics values Reprole last wrote (null when the file has the user's own).</summary>
+    public Dictionary<string, string>? LastWrittenGraphics { get; set; }
+
+    /// <summary>The main account that "follow main" accounts follow (0 = none).</summary>
+    public long MainAccountId { get; set; }
 }
 
 public sealed class RecentPlace
