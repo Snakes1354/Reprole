@@ -317,8 +317,9 @@ public partial class MainWindow : Window
             .OrderBy(c => _accounts.IndexOf(c.Account))
             .Select(c => c.Pid)
             .ToList();
+        // Read the IDs before releasing the processes (ToList), since a released Process has no ID.
         var processes = Process.GetProcessesByName(PerformanceManager.ProcessName);
-        var others = processes.Select(p => p.Id).Where(pid => !tracked.Contains(pid)).OrderBy(pid => pid);
+        var others = processes.Select(p => p.Id).Where(pid => !tracked.Contains(pid)).OrderBy(pid => pid).ToList();
         foreach (var p in processes) p.Dispose();
 
         var windows = tracked.Concat(others)

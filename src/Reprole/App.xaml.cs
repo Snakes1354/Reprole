@@ -26,8 +26,23 @@ public partial class App : Application
 
     private static void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        ActivityLog.Add(ActivityType.Error, $"Unexpected error: {e.Exception.Message}");
-        MessageBox.Show(e.Exception.Message, "Reprole error", MessageBoxButton.OK, MessageBoxImage.Error);
-        e.Handled = true;
+        e.Handled = true; // keep Reprole running
+
+        // Save the full details so the cause can be found later.
+        var where = e.Exception.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("Reprole."))?.Trim() ?? "";
+        try
+        {
+            Directory.CreateDirectory(Storage.Folder);
+            File.AppendAllText(Path.Combine(Storage.Folder, "errors.log"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} Reprole {UpdateChecker.CurrentVersion.ToString(3)}{Environment.NewLine}" +
+                $"{e.Exception}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch (Exception) { }
+        ActivityLog.Add(ActivityType.Error, $"Unexpected error: {e.Exception.Message} {where}");
+
+        MessageBox.Show(
+            $"{e.Exception.Message}\n\nReprole is still running. Details were saved to errors.log " +
+            "(Settings → Open data folder).",
+            "Reprole error", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 }
