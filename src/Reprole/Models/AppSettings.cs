@@ -65,7 +65,7 @@ public sealed class AppSettings
     /// <summary>Check GitHub for a newer version of Reprole on startup.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
-    /// <summary>Games joined recently, newest first.</summary>
+    /// <summary>Favourite games first (in the order they were added), then games joined recently, newest first.</summary>
     public List<RecentPlace> RecentPlaces { get; set; } = new();
 }
 
@@ -75,4 +75,7 @@ public sealed class RecentPlace
     public string Input { get; set; } = "";
 
     public string Name { get; set; } = "";
+
+    /// <summary>Starred by the user: kept at the top of the list and never dropped from it.</summary>
+    public bool Favourite { get; set; }
 }

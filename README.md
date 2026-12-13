@@ -6,6 +6,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Account manager:** save your accounts and launch any of them in one click, without logging in again.
 - **Add via Roblox login:** log in through the normal Roblox login page inside Reprole. You don't need to copy cookies.
 - **Join a game:** send the selected accounts into a game, a specific server, or a private server.
+- **Favourite games:** star the games you play most so they stay at the top of the Game list.
 - **Avatars and Robux:** see each account's avatar and Robux balance. Logins are checked when Reprole starts.
 - **Search, nicknames and ordering:** find accounts quickly and keep them in the order you want.
 - **Performance mode:** the Roblox window you're using runs at full speed, and the others are turned down to cut lag.
@@ -44,6 +45,13 @@ When a new version comes out, Reprole shows a banner with a **Download** button.
 | A game link, plus a **Server ID** (JobId) in the box beside it | That exact server |
 | `https://www.roblox.com/games/...?privateServerLinkCode=...` | That private server |
 | `https://www.roblox.com/share?code=...&type=Server` | The private server the share link points to |
+
+### Favourite games
+
+Click **☆** next to the Game box to add the game that's in it to your favourites. The star turns gold (**★**).
+Favourites are listed first in the drop-down with a ★, in the order you added them, and are never pushed out of the list
+by newer games (only the 10 most recent other games are kept). Click **★** again to remove a game from your favourites.
+Right-click the star and choose **Remove this game from the list** to forget a game completely.
 
 ### Other buttons
 

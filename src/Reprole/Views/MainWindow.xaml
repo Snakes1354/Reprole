@@ -58,27 +58,41 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="200"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Game" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold"/>
                 <ComboBox x:Name="GameBox" Grid.Column="1" IsEditable="True" Height="32"
-                          TextSearch.TextPath="Input"
+                          TextSearch.TextPath="Input" TextBoxBase.TextChanged="OnGameTextChanged"
                           ToolTip="A Place ID, a game link, a private server link, or a roblox.com/share link">
                     <ComboBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel>
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="★ " Foreground="#F5B301" FontWeight="SemiBold"
+                                               Visibility="{Binding Favourite, Converter={StaticResource BoolToVisibility}}"/>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                </StackPanel>
                                 <TextBlock Text="{Binding Input}" Foreground="{DynamicResource Muted}" FontSize="11"/>
                             </StackPanel>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <TextBlock Grid.Column="2" Text="Server ID" VerticalAlignment="Center" Margin="12,0,8,0"
+                <Button x:Name="FavouriteButton" Grid.Column="2" Content="☆" Margin="6,0,0,0" Padding="9,4"
+                        Height="32" FontSize="15" HorizontalContentAlignment="Center" Click="OnFavouriteClick"
+                        ToolTip="Add this game to your favourites (right-click to remove it from the list)">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Remove this game from the list" Click="OnForgetGameClick"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <TextBlock Grid.Column="3" Text="Server ID" VerticalAlignment="Center" Margin="12,0,8,0"
                            Foreground="{DynamicResource Muted}"/>
-                <TextBox x:Name="JobIdBox" Grid.Column="3" Padding="6,5" VerticalContentAlignment="Center"
+                <TextBox x:Name="JobIdBox" Grid.Column="4" Padding="6,5" VerticalContentAlignment="Center"
                          ToolTip="Optional: the JobId of a specific server to join"/>
-                <Button x:Name="JoinButton" Grid.Column="4" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0"
+                <Button x:Name="JoinButton" Grid.Column="5" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0"
                         Content="Join with selected" Click="OnJoinClick"/>
             </Grid>
         </Border>

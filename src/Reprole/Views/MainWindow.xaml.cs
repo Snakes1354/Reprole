@@ -46,7 +46,8 @@ public partial class MainWindow : Window
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         _settings = Storage.LoadSettings();
-        GameBox.ItemsSource = _settings.RecentPlaces.ToList();
+        SortPlaces();
+        RefreshGameList();
 
         try
         {
@@ -533,20 +534,126 @@ public partial class MainWindow : Window
 
     private async Task RememberPlaceAsync(string input, long placeId)
     {
-        var existing = _settings.RecentPlaces.FirstOrDefault(p => p.Input == input);
+        var existing = FindPlace(input);
         var name = existing?.Name;
         if (string.IsNullOrEmpty(name) || name.StartsWith("Place "))
             name = await RobloxApi.GetPlaceNameAsync(placeId) ?? $"Place {placeId}";
 
-        _settings.RecentPlaces.RemoveAll(p => p.Input == input);
-        _settings.RecentPlaces.Insert(0, new RecentPlace { Input = input, Name = name });
-        if (_settings.RecentPlaces.Count > MaxRecentPlaces)
-            _settings.RecentPlaces.RemoveRange(MaxRecentPlaces, _settings.RecentPlaces.Count - MaxRecentPlaces);
+        // The entry may have been starred or removed while the name was loading.
+        existing = FindPlace(input);
+        var favourite = existing?.Favourite ?? false;
+        if (favourite) existing!.Name = name;
+        else
+        {
+            _settings.RecentPlaces.RemoveAll(p => p.Input == input);
+            _settings.RecentPlaces.Insert(0, new RecentPlace { Input = input, Name = name });
+        }
+        SortPlaces();
         Storage.SaveSettings(_settings);
+        RefreshGameList();
+    }
 
+    // ----- Favourite games -----
+
+    private RecentPlace? FindPlace(string input) =>
+        _settings.RecentPlaces.FirstOrDefault(p => p.Input == input.Trim());
+
+    /// <summary>Puts favourites first and keeps at most <see cref="MaxRecentPlaces"/> other games.</summary>
+    private void SortPlaces()
+    {
+        var favourites = _settings.RecentPlaces.Where(p => p.Favourite).ToList();
+        var recent = _settings.RecentPlaces.Where(p => !p.Favourite).Take(MaxRecentPlaces).ToList();
+        _settings.RecentPlaces = favourites.Concat(recent).ToList();
+    }
+
+    /// <summary>Reloads the Game box's drop-down list without changing what's typed in it.</summary>
+    private void RefreshGameList()
+    {
         var text = GameBox.Text;
         GameBox.ItemsSource = _settings.RecentPlaces.ToList();
         GameBox.Text = text;
+        UpdateFavouriteButton();
+    }
+
+    private void OnGameTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>
+        UpdateFavouriteButton();
+
+    private void UpdateFavouriteButton()
+    {
+        if (FavouriteButton == null) return;
+        var favourite = FindPlace(GameBox.Text)?.Favourite == true;
+        FavouriteButton.Content = favourite ? "★" : "☆";
+        FavouriteButton.ToolTip = favourite
+            ? "Remove this game from your favourites (right-click to remove it from the list)"
+            : "Add this game to your favourites (right-click to remove it from the list)";
+    }
+
+    private async void OnFavouriteClick(object sender, RoutedEventArgs e)
+    {
+        var input = GameBox.Text.Trim();
+        if (input.Length == 0)
+        {
+            SetStatus("Type a Place ID or paste a game link in the Game box, then click ☆ to add it to your favourites.");
+            return;
+        }
+
+        var place = FindPlace(input);
+        if (place != null)
+        {
+            place.Favourite = !place.Favourite;
+            if (!place.Favourite)
+            {
+                // Back to the top of the recent games.
+                _settings.RecentPlaces.Remove(place);
+                _settings.RecentPlaces.Insert(0, place);
+            }
+            else
+            {
+                // New favourites go to the end of the favourites.
+                _settings.RecentPlaces.Remove(place);
+                _settings.RecentPlaces.Add(place);
+            }
+            SetStatus(place.Favourite ? $"Added {place.Name} to your favourites." : $"Removed {place.Name} from your favourites.");
+        }
+        else
+        {
+            JoinTarget target;
+            try
+            {
+                target = GameLink.Parse(input);
+            }
+            catch (FormatException ex)
+            {
+                MessageBox.Show(this, ex.Message, "Favourite games", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            // Share links don't contain the Place ID until they're opened, so name them after the link.
+            var name = target.PlaceId > 0
+                ? await RobloxApi.GetPlaceNameAsync(target.PlaceId) ?? $"Place {target.PlaceId}"
+                : "Private server";
+            if (FindPlace(input) is { } added) added.Favourite = true; // added while the name was loading
+            else _settings.RecentPlaces.Add(new RecentPlace { Input = input, Name = name, Favourite = true });
+            SetStatus($"Added {name} to your favourites.");
+        }
+
+        SortPlaces();
+        Storage.SaveSettings(_settings);
+        RefreshGameList();
+    }
+
+    private void OnForgetGameClick(object sender, RoutedEventArgs e)
+    {
+        var place = FindPlace(GameBox.Text);
+        if (place == null)
+        {
+            SetStatus("The game in the Game box isn't in the list.");
+            return;
+        }
+        _settings.RecentPlaces.Remove(place);
+        Storage.SaveSettings(_settings);
+        RefreshGameList();
+        SetStatus($"Removed {place.Name} from the list.");
     }
 
     // ----- Adding accounts -----
