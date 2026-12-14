@@ -92,7 +92,7 @@ public partial class App : Application
 
         MessageBox.Show(
             $"{e.Exception.Message}\n\nReprole is still running. Details were saved to errors.log " +
-            "(Settings → Open data folder).",
+            "(Settings → Backup → Open data folder).",
             "Reprole error", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 }

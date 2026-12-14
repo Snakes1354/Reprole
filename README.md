@@ -112,7 +112,7 @@ Pick a group in the drop-down next to the search box. That shows only that group
 
 ### Low graphics for alts
 
-Right-click accounts and tick **Low graphics (alt)**. They get a **LOW** badge and launch with Roblox's lowest graphics quality, plus a frame rate cap (30 FPS by default; change it in **Settings → Low graphics for alts**).
+Right-click accounts and tick **Low graphics (alt)**. They get a **LOW** badge and launch with Roblox's lowest graphics quality, plus a frame rate cap (30 FPS by default; change it in **Settings → Performance**).
 
 **Frame rate cap:** right-click accounts → **Frame rate cap** to launch them at 60, 120, 144 or 240 FPS (for example your main), shown as a purple badge. Low-graphics alts use the alt cap from Settings instead.
 
@@ -145,7 +145,7 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 | Remove | Removes an account from Reprole (the Roblox account itself is not deleted). It stays in **♻ Recently removed** for 30 days. |
 | Close all Roblox | Closes every running Roblox client. |
 | Activity log | Shows what happened and when: launches, crashes, disconnects, relaunches, expired logins and errors. Also saved to `%APPDATA%\Reprole\activity.log`. |
-| Settings | Choose light or dark theme and a highlight colour, open the getting started guide, set the wait between launches, turn the startup login check on or off, and export or import backups. |
+| Settings | Everything you can change, in tabs: Appearance, Launching, Windows, Anti-AFK, Performance, Notifications, Updates, Security and Backup. It reopens on the tab you last used. |
 
 Right-click an account for more: **Log in again** (when its login has expired), copy username, open profile, move up or down.
 Double-clicking an account whose login has expired offers to log in again. The username is filled in for you.
@@ -162,13 +162,16 @@ Double-clicking an account whose login has expired offers to log in again. The u
 - **Arrange in grid** tiles all Roblox windows to fill your screen. **Arrange small** makes each one 640×400 and tiles them from the top-left.
 - **Mute background clients:** while two or more clients are running, only the one you last clicked plays sound.
 - **Auto-relaunch:** if a client crashes, Reprole reopens it for the same account in the same game after 5 seconds.
+- **Crash details:** when a client crashes, the activity log says why if it can tell (out of memory, the graphics driver,
+  Roblox's anti-cheat, ended by another program, …) with a tip. It works this out from the exit code, the end of the
+  client's Roblox log and how much memory was free. Only these short descriptions are logged or sent to Discord, never log lines.
   It doesn't relaunch clients you close yourself.
 - **Auto-rejoin:** if a client gets disconnected or kicked (error 277, 279, etc.), Reprole closes it and joins the same game again.
   Disconnects are detected by reading Roblox's log files in `%LOCALAPPDATA%\Roblox\logs`. Leaving a game yourself or teleporting doesn't count.
 - **Stuck joining:** if a client sent into a game still hasn't joined a server after 3 minutes (stuck on Roblox's starting or "joining" screen), Reprole closes it and tries again.
-  Choose the time (2 to 10 minutes) or turn it off in **Settings → Roblox windows**. It's worked out from Roblox's log files or the account's online status.
+  Choose the time (2 to 10 minutes) or turn it off in **Settings → Windows**. It's worked out from Roblox's log files or the account's online status.
 - **Frozen clients:** if a Roblox window shows "Not responding" for 1 minute, Reprole closes it and joins the same game again.
-  Choose the time (30 seconds to 5 minutes) or turn it off in **Settings → Roblox windows**. Short freezes while a big game loads don't count.
+  Choose the time (30 seconds to 5 minutes) or turn it off in **Settings → Windows**. Short freezes while a big game loads don't count.
 - Each account is relaunched at most 3 times every 10 minutes, so a broken game can't loop forever.
 - **Roblox outages:** before relaunching, Reprole checks that Roblox's servers are answering. If Roblox (or your internet) is down, a yellow banner says so,
   and the relaunches wait. Reprole checks again every minute and relaunches them by itself once it's back. It only checks whether Roblox's servers answer, so an outage of just the game servers can still go unnoticed.
@@ -185,7 +188,7 @@ Playtime counts time with a client open from Reprole.
 
 ### Discord notifications
 
-In **Settings → Discord notifications**, paste a webhook link from your Discord server
+In **Settings → Notifications**, paste a webhook link from your Discord server
 (channel settings → **Integrations** → **Webhooks** → **Copy Webhook URL**) and click **Send test**.
 Reprole then posts a message when a client crashes or is relaunched, gets disconnected, or a saved login expires.
 Each type can be turned on or off. Messages include the account's name but never its login.
@@ -193,7 +196,9 @@ Each type can be turned on or off. Messages include the account's name but never
 ### Anti-AFK
 
 Roblox disconnects players who don't press anything for 20 minutes. Reprole presses a key (Space by default)
-in each idle client every 10 minutes. The client you're playing is skipped. The header shows when the next press is due.
+in each client that's been left alone for about 10 minutes. Each client has its own timer, which restarts whenever
+you use that client, and the exact time is slightly random. The window you're playing in is never touched.
+The header shows when the next press is due.
 
 In **Settings → Anti-AFK** you can change the interval, the key (Space to jump, or Right arrow to turn the camera), and the method:
 
@@ -203,7 +208,7 @@ In **Settings → Anti-AFK** you can change the interval, the key (Space to jump
 
 ### Auto-minimize
 
-Off unless you turn it on in **Settings → Roblox windows**. While two or more clients are running, switching to one minimizes the others.
+Off unless you turn it on in **Settings → Windows**. While two or more clients are running, switching to one minimizes the others.
 A minimized client stops drawing, so it uses far less GPU, but only the client you're using stays on screen.
 To play several accounts side by side, leave it off. **Arrange in grid** turns it off and brings minimized windows back.
 
@@ -260,9 +265,9 @@ Reprole checks for a new version when it starts and every 30 minutes after that.
 
 Your Roblox clients keep running throughout, and the new version picks them up again.
 
-If a download drops, it retries. If GitHub can't be reached, the reason goes in the activity log and Reprole tries again in 30 minutes. **Settings → Check for updates now** checks and installs straight away.
+If a download drops, it retries. If GitHub can't be reached, the reason goes in the activity log and Reprole tries again in 30 minutes. **Settings → Updates → Check for updates now** checks and installs straight away.
 
-To be asked first instead, turn off **Settings → Install updates automatically**. A banner will then show **Update now** when a version is out.
+To be asked first instead, turn off **Settings → Updates → Install updates automatically**. A banner will then show **Update now** when a version is out.
 
 If the update can't be installed (for example, Reprole.exe is in a folder like Program Files that Windows won't let it change), the banner offers **Download manually**.
 
@@ -272,8 +277,8 @@ Versions before 1.7.0 can't update themselves, so download 1.7.0 once by hand. A
 
 ### Moving to another PC
 
-Saved accounts can only be opened on the PC that saved them. To move them, open **Settings → Export backup**,
-choose a password, and copy the `.reprole` file to the other PC. There, open **Settings → Import backup**.
+Saved accounts can only be opened on the PC that saved them. To move them, open **Settings → Backup → Export backup**,
+choose a password, and copy the `.reprole` file to the other PC. There, open **Settings → Backup → Import backup**.
 The backup is encrypted with AES-256, and only that password opens it.
 
 ### Automatic backups
@@ -305,7 +310,7 @@ The dot next to **Multi-instance** (top right) shows its state:
 Things to know:
 
 - **Several clients open, but only one stays on screen:** that was **auto-minimize**, which minimized every client except the one you clicked.
-  Since 1.15.1 it's off; make sure **Settings → Roblox windows → Minimize the other clients when I switch to one** is unticked, then click **Arrange in grid**.
+  Since 1.15.1 it's off; make sure **Settings → Windows → Minimize the other clients when I switch to one** is unticked, then click **Arrange in grid**.
 - **Roblox windows opened before Reprole** are fine: Reprole removes their lock too.
 - **Keep Reprole open while you play.** Closing Reprole doesn't close your clients, but new ones opened afterwards will close the old ones.
 - If a client closes by itself right after you open another one, Reprole tells you in the status bar and the **Activity log**.

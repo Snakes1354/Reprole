@@ -33,6 +33,14 @@ public sealed partial class RobloxLogWatcher
     }
 
     private readonly Dictionary<int, Watch> _watches = new();
+    private readonly Dictionary<int, string> _ended = new(); // pid -> log of clients that just closed
+
+    /// <summary>
+    /// The log file of a client (running or recently closed), or null if it was never found.
+    /// Used to tell why a client crashed.
+    /// </summary>
+    public string? GetLogPath(int pid) =>
+        _watches.TryGetValue(pid, out var w) ? w.Path : _ended.GetValueOrDefault(pid);
 
     /// <summary>Raised once per disconnect: pid, place ID (0 if unknown), reason text.</summary>
     public event Action<int, long, string>? Disconnected;
@@ -63,7 +71,12 @@ public sealed partial class RobloxLogWatcher
     public void Tick(IReadOnlyCollection<(int Pid, DateTime StartTime)> clients)
     {
         var alive = clients.Select(c => c.Pid).ToHashSet();
-        foreach (var pid in _watches.Keys.Where(p => !alive.Contains(p)).ToList()) _watches.Remove(pid);
+        foreach (var pid in _watches.Keys.Where(p => !alive.Contains(p)).ToList())
+        {
+            if (_ended.Count >= 50) _ended.Clear();
+            _ended[pid] = _watches[pid].Path;
+            _watches.Remove(pid);
+        }
 
         if (!Directory.Exists(LogFolder)) return;
 

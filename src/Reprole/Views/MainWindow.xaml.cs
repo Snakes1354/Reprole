@@ -79,7 +79,7 @@ public partial class MainWindow : Window
             _settings.SettingsVersion = 1;
             Storage.SaveSettings(_settings);
             if (wasOn) ActivityLog.Add(ActivityType.Info,
-                "Auto-minimize was turned off so several Roblox windows can stay on screen. Turn it back on in Settings → Roblox windows.");
+                "Auto-minimize was turned off so several Roblox windows can stay on screen. Turn it back on in Settings → Windows.");
         }
         GameBox.ItemsSource = _settings.RecentPlaces.ToList();
         FavoritesBar.ItemsSource = _favorites;
@@ -103,7 +103,7 @@ public partial class MainWindow : Window
             _accountsLoaded = !Storage.AccountsFileExists;
             MessageBox.Show(this,
                 "Saved accounts could not be decrypted. They were probably saved by another Windows user or PC.\n\n" +
-                "Import a backup (Settings → Import backup) or add your accounts again." + kept,
+                "Import a backup (Settings → Backup → Import backup) or add your accounts again." + kept,
                 "Reprole", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex)
@@ -294,7 +294,7 @@ public partial class MainWindow : Window
             }
 
             if (_antiAfk != null && !_antiAfk.IsBusy)
-                _ = RunAntiAfkAsync(processes.Select(p => p.Id).ToList(), _perf.ActivePid);
+                _ = RunAntiAfkAsync(processes.Select(p => p.Id).ToList(), PerformanceManager.GetForegroundPid());
 
             try { UpdateMuting(processes); }
             catch (Exception) { /* no audio device, etc. */ }
@@ -328,7 +328,7 @@ public partial class MainWindow : Window
         var gb = _perf.TotalMemoryBytes / 1024d / 1024 / 1024;
         var text = $"{_perf.ClientCount} client{(_perf.ClientCount == 1 ? "" : "s")} · {gb:0.0} GB RAM";
         if (_perf.ThrottledCount > 0) text += $" · {_perf.ThrottledCount} turned down";
-        if (_settings.AntiAfkEnabled && _antiAfk != null)
+        if (_settings.AntiAfkEnabled && _antiAfk != null && _antiAfk.NextRun != DateTime.MaxValue)
         {
             var mins = Math.Max(0, (int)Math.Ceiling((_antiAfk.NextRun - DateTime.Now).TotalMinutes));
             text += $" · anti-AFK in {mins} min";
@@ -336,11 +336,11 @@ public partial class MainWindow : Window
         PerfText.Text = text;
     }
 
-    private async Task RunAntiAfkAsync(List<int> pids, int activePid)
+    private async Task RunAntiAfkAsync(List<int> pids, int foregroundPid)
     {
         try
         {
-            var nudged = await _antiAfk!.TickAsync(pids, activePid);
+            var nudged = await _antiAfk!.TickAsync(pids, foregroundPid);
             if (nudged > 0) SetStatus($"Anti-AFK: pressed a key in {nudged} client(s) so Roblox doesn't kick them.");
         }
         catch (Exception ex)
@@ -477,7 +477,10 @@ public partial class MainWindow : Window
         }
         if (!crashed || _closing) return;
 
-        ActivityLog.Add(ActivityType.Crash, $"Client crashed (exit code 0x{exitCode:X}).", account);
+        string crashText;
+        try { crashText = CrashInfo.Describe(exitCode, _logs.GetLogPath(client.Pid)); }
+        catch (Exception) { crashText = $"Client crashed (exit code 0x{exitCode:X})."; }
+        ActivityLog.Add(ActivityType.Crash, crashText, account);
         if (!_settings.AutoRelaunchOnCrash || !_accounts.Contains(account)) return;
         await RelaunchAsync(account, client.Target, "crashed");
     }

@@ -149,7 +149,7 @@ public sealed class PerformanceManager : IDisposable
         if (!h.IsInvalid) K32EmptyWorkingSet(h);
     }
 
-    private static int GetForegroundPid()
+    public static int GetForegroundPid()
     {
         var hwnd = GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return 0;

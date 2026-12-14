@@ -19,9 +19,13 @@ public partial class SettingsWindow : Window
     /// <summary>An automatic backup to restore once this window closes (the main window restarts Reprole).</summary>
     public Storage.AutoBackup? RestoreBackup { get; private set; }
 
+    /// <summary>The tab that was open last time, so Settings reopens where you were.</summary>
+    private static int _lastTab;
+
     public SettingsWindow(AppSettings settings, ObservableCollection<Account> accounts)
     {
         InitializeComponent();
+        Tabs.SelectedIndex = Math.Clamp(_lastTab, 0, Tabs.Items.Count - 1);
         _settings = settings;
         _accounts = accounts;
         DelaySlider.Value = Math.Clamp(settings.LaunchDelaySeconds, 1, 30);
@@ -142,6 +146,7 @@ public partial class SettingsWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _lastTab = Math.Max(0, Tabs.SelectedIndex);
         if (DialogResult != true) ThemeManager.Apply(_originalTheme, _originalAccent);
         base.OnClosed(e);
     }
@@ -184,6 +189,7 @@ public partial class SettingsWindow : Window
         var webhook = WebhookBox.Text.Trim();
         if (webhook.Length > 0 && !DiscordNotifier.IsWebhookUrl(webhook))
         {
+            Tabs.SelectedItem = Tabs.Items.OfType<TabItem>().FirstOrDefault(t => t.IsAncestorOf(WebhookBox)) ?? Tabs.SelectedItem;
             MessageBox.Show(this, "That doesn't look like a Discord webhook link (https://discord.com/api/webhooks/...).",
                 "Discord", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;

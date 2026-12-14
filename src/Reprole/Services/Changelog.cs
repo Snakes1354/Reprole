@@ -8,6 +8,12 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 20, 0), new[]
+        {
+            "Smarter anti-AFK: each client has its own timer that restarts when you use it, so only clients left alone get a key press, at slightly random times. The window you're playing in is never touched.",
+            "Crash details: when a client crashes, the activity log says why (for example out of memory or the graphics driver) with a tip on what to do.",
+            "Settings are split into tabs (Appearance, Launching, Windows, Anti-AFK, Performance, Notifications, Updates, Security, Backup) and reopen on the tab you last used.",
+        }),
         new(new Version(1, 19, 0), new[]
         {
             "Restore last session: after your PC restarts, Reprole offers to reopen the accounts that were playing, each back in its game.",
@@ -28,14 +34,14 @@ public static class Changelog
         }),
         new(new Version(1, 16, 0), new[]
         {
-            "Auto-arrange: after launching, the Roblox windows are tiled side by side by themselves (Settings → Roblox windows).",
+            "Auto-arrange: after launching, the Roblox windows are tiled side by side by themselves (Settings → Windows).",
             "Name tags: each Roblox window shows its account's name in the corner, even in full screen. Clicks go straight through it.",
             "Show window: right-click an account → Show window, or double-click an account that's already running, to bring its Roblox window to the front.",
             "Arranging windows no longer jumps between them.",
         }),
         new(new Version(1, 15, 1), new[]
         {
-            "Several Roblox windows can now stay on screen together: auto-minimize (which minimized every client except the one you clicked) is now off. Turn it back on in Settings → Roblox windows if you want it.",
+            "Several Roblox windows can now stay on screen together: auto-minimize (which minimized every client except the one you clicked) is now off. Turn it back on in Settings → Windows if you want it.",
             "Arrange in grid and Arrange small also bring back minimized windows, and turn auto-minimize off.",
         }),
         new(new Version(1, 15, 0), new[]

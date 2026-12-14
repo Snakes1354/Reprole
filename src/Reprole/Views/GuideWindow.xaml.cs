@@ -11,7 +11,7 @@ public partial class GuideWindow : Window
     {
         ("👋", "Welcome to Reprole",
             "Reprole lets you play several Roblox accounts at the same time, each in its own window.\n\n" +
-            "This takes about a minute. You can open it again any time from Settings → Getting started."),
+            "This takes about a minute. You can open it again any time from Settings → Updates → Getting started."),
         ("＋", "1. Add your accounts",
             "Click ＋ Add via Roblox login and log in on the normal Roblox page. The window closes by itself and the account appears in the list.\n\n" +
             "Do this once for each account. Reprole never sees or keeps your password, only the login Roblox gives back."),
