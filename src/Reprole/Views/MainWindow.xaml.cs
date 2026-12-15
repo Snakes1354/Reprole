@@ -2508,7 +2508,7 @@ public partial class MainWindow : Window
         accounts = InLaunchOrder(accounts); // your launch order wins over grouping by graphics
         if (!numbered && profiles.Values.Distinct().Count() > 1)
             accounts = accounts.OrderBy(a => profiles[a].IsNormal ? 0 : 1)
-                .ThenBy(a => profiles[a].Low).ThenBy(a => profiles[a].FpsCap).ToList();
+                .ThenBy(a => profiles[a].Low).ThenBy(a => profiles[a].QualityLevel).ThenBy(a => profiles[a].FpsCap).ToList();
         GraphicsProfile? previous = null;
         var changedGraphics = false;
         var failed = 0;
@@ -2757,8 +2757,12 @@ public partial class MainWindow : Window
     }
 
     /// <summary>After alts have started (or closed), put the user's own graphics settings back.</summary>
-    private void UpdateReproleCaps() =>
+    private void UpdateReproleCaps()
+    {
         RobloxGraphics.ReproleCaps = _accounts.Select(a => a.FpsCap).Append(_settings.AltFpsCap).Where(c => c > 0).ToHashSet();
+        RobloxGraphics.ReproleLevels = _accounts.Where(a => !a.LowGraphics).Select(a => a.GraphicsLevel)
+            .Append(1).Where(l => l > 0).ToHashSet();
+    }
 
     private async Task RestoreGraphicsLaterAsync()
     {
@@ -3735,6 +3739,22 @@ public partial class MainWindow : Window
         }
         FpsMenu.IsEnabled = selected.Count > 0;
 
+        GfxLevelMenu.Items.Clear();
+        for (var level = 0; level <= 10; level++)
+        {
+            var lvl = level;
+            var item = new System.Windows.Controls.MenuItem
+            {
+                Header = lvl == 0 ? "Don't change" : lvl switch { 1 => "1 (lowest)", 10 => "10 (best)", _ => lvl.ToString() },
+                IsCheckable = true,
+                IsChecked = selected.Count > 0 && selected.All(a => !a.LowGraphics && a.GraphicsLevel == lvl),
+            };
+            item.Click += (_, _) => SetGraphicsLevel(lvl);
+            GfxLevelMenu.Items.Add(item);
+            if (lvl == 0) GfxLevelMenu.Items.Add(new System.Windows.Controls.Separator());
+        }
+        GfxLevelMenu.IsEnabled = selected.Count > 0;
+
         GroupsMenu.Items.Clear();
         var newGroup = new System.Windows.Controls.MenuItem { Header = "New group with selected…" };
         newGroup.Click += (_, _) => AddToNewGroup();
@@ -3784,6 +3804,25 @@ public partial class MainWindow : Window
         SetStatus((fps == 0 ? $"{selected.Count} account(s) will launch with your own frame rate setting."
                             : $"{selected.Count} account(s) will launch at up to {fps} FPS.") +
                   (alts > 0 ? $" {alts} of them use low graphics, so the alt cap from Settings applies instead." : "") +
+                  " Open clients change next time they launch.");
+    }
+
+    private void SetGraphicsLevel(int level)
+    {
+        var selected = SelectedAccounts();
+        if (selected.Count == 0) return;
+        var wereLow = selected.Count(a => a.LowGraphics);
+        foreach (var a in selected)
+        {
+            a.GraphicsLevel = level;
+            if (level > 0) a.LowGraphics = false; // a chosen level replaces low graphics
+        }
+        Save();
+        UpdateReproleCaps();
+        SetStatus((level == 0 ? $"{selected.Count} account(s) will launch with your own graphics level."
+                              : $"{selected.Count} account(s) will launch at graphics level {level}.") +
+                  (level > 0 && wereLow > 0 ? $" Low graphics was turned off for {wereLow} of them." : "") +
+                  (level == 0 && wereLow > 0 ? $" {wereLow} of them still use low graphics." : "") +
                   " Open clients change next time they launch.");
     }
 

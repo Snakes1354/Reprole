@@ -8,6 +8,10 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 24, 0), new[]
+        {
+            "Graphics level per account: right-click accounts → Graphics level to pick a Roblox graphics level from 1 to 10 they launch with, like 10 for your main and 3 for alts. They get a teal GFX badge; Don't change keeps your own setting.",
+        }),
         new(new Version(1, 23, 0), new[]
         {
             "Hidden accounts: right-click → Hide from the list moves rarely used accounts under a Show hidden accounts button below the list. A search still finds them.",

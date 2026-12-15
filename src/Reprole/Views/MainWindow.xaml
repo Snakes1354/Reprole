@@ -286,6 +286,8 @@
                             <MenuItem x:Name="GroupsMenu" Header="Groups"/>
                             <MenuItem x:Name="LowGfxMenuItem" Header="Low graphics (alt)" IsCheckable="True" Click="OnLowGraphicsClick"
                                       ToolTip="Launch with Roblox's lowest graphics settings to cut lag. Your other accounts keep your normal settings."/>
+                            <MenuItem x:Name="GfxLevelMenu" Header="Graphics level"
+                                      ToolTip="The Roblox graphics level (1-10) this account launches with, like 10 for your main and 3 for alts"/>
                             <MenuItem x:Name="FpsMenu" Header="Frame rate cap"
                                       ToolTip="The frame rate this account launches with, like 144 or 240 FPS for your main. Low-graphics alts use the alt cap from Settings."/>
                             <MenuItem x:Name="PinMenuItem" Header="Pin window on top" IsCheckable="True" Click="OnPinClick"
@@ -365,6 +367,11 @@
                                                             VerticalAlignment="Center" ToolTip="Launches with low graphics"
                                                             Visibility="{Binding LowGraphics, Converter={StaticResource BoolToVisibility}}">
                                                         <TextBlock Text="LOW" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                    </Border>
+                                                    <Border Background="#0D9488" CornerRadius="3" Padding="5,0" Margin="6,0,0,0"
+                                                            VerticalAlignment="Center" ToolTip="Launches with this Roblox graphics level"
+                                                            Visibility="{Binding HasGraphicsLevel, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="{Binding GraphicsLevelText}" Foreground="White" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
                                                     <Border Background="#7C3AED" CornerRadius="3" Padding="5,0" Margin="6,0,0,0"
                                                             VerticalAlignment="Center" ToolTip="Launches with this frame rate cap"

@@ -73,7 +73,7 @@ public sealed class Account : INotifyPropertyChanged
     public bool LowGraphics
     {
         get => _lowGraphics;
-        set { _lowGraphics = value; OnChanged(); OnChanged(nameof(HasFpsCap)); }
+        set { _lowGraphics = value; OnChanged(); OnChanged(nameof(HasFpsCap)); OnChanged(nameof(HasGraphicsLevel)); }
     }
 
     private bool _pinOnTop;
@@ -119,6 +119,18 @@ public sealed class Account : INotifyPropertyChanged
     }
 
     [JsonIgnore] public bool HasFpsCap => _fpsCap > 0 && !_lowGraphics;
+
+    private int _graphicsLevel;
+
+    /// <summary>Roblox graphics level to launch with, 1-10 (0 = don't change). Low graphics wins over it.</summary>
+    public int GraphicsLevel
+    {
+        get => _graphicsLevel;
+        set { _graphicsLevel = Math.Clamp(value, 0, 10); OnChanged(); OnChanged(nameof(HasGraphicsLevel)); OnChanged(nameof(GraphicsLevelText)); }
+    }
+
+    [JsonIgnore] public bool HasGraphicsLevel => _graphicsLevel > 0 && !_lowGraphics;
+    [JsonIgnore] public string GraphicsLevelText => $"GFX {_graphicsLevel}";
     [JsonIgnore] public string FpsCapText => $"{_fpsCap} FPS";
 
     /// <summary>Automatically join whatever server the main account joins.</summary>

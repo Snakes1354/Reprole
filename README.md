@@ -9,7 +9,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Server browser and same server:** pick a server by player count and ping, or put all your accounts in one server.
 - **Join a user and friends online:** see which friends of your accounts are playing, and join them or anyone by username.
 - **Account groups:** save sets of accounts (like "Farm alts") and launch a whole group in one go.
-- **Low graphics for alts:** chosen accounts launch with Roblox's lowest graphics, so they lag your PC less.
+- **Low graphics for alts:** chosen accounts launch with Roblox's lowest graphics, so they lag your PC less. Or pick a graphics level from 1 to 10 for each account.
 - **Server hop, rejoin and follow main:** move accounts to a different server, rejoin the exact same one, or have alts follow your main wherever it goes.
 - **Per-account frame rate and pin on top:** give your main 144 or 240 FPS while alts stay low, and keep a window above the rest.
 - **Avatars and Robux:** see each account's avatar (hover for a bigger picture) and Robux balance. Logins are checked when Reprole starts.
@@ -129,6 +129,8 @@ select a whole group or press Ctrl+A, unless they're shown. Right-click → **Sh
 ### Low graphics for alts
 
 Right-click accounts and tick **Low graphics (alt)**. They get a **LOW** badge and launch with Roblox's lowest graphics quality, plus a frame rate cap (30 FPS by default; change it in **Settings → Performance**).
+
+**Graphics level:** right-click accounts → **Graphics level** to pick a Roblox graphics level from 1 (lowest) to 10 (best) that they launch with, for example 10 for your main and 3 for alts. They get a teal **GFX** badge with the level. **Don't change** keeps your own setting. Picking a level turns off **Low graphics (alt)** for those accounts; low graphics always means level 1 plus the alt frame rate cap.
 
 **Frame rate cap:** right-click accounts → **Frame rate cap** to launch them at 60, 120, 144 or 240 FPS (for example your main), shown as a purple badge. Low-graphics alts use the alt cap from Settings instead.
 
