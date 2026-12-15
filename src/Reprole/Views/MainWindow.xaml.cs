@@ -3599,9 +3599,14 @@ public partial class MainWindow : Window
             var from = _accounts.IndexOf(a);
             if (from < 0) continue;
             // Hidden accounts sit at the bottom of the list; shown ones go just above them.
-            var to = hide
-                ? _accounts.Count - 1
-                : _accounts.Select((x, i) => (x, i)).FirstOrDefault(p => p.x.IsHidden && p.x != a, (a, _accounts.Count)).i;
+            int to;
+            if (hide) to = _accounts.Count - 1;
+            else
+            {
+                to = _accounts.Count;
+                for (var i = 0; i < _accounts.Count; i++)
+                    if (_accounts[i].IsHidden && _accounts[i] != a) { to = i; break; }
+            }
             if (!hide && to > from) to--; // the account itself is above that spot already
             _accounts.Move(from, Math.Clamp(to, 0, _accounts.Count - 1));
         }
