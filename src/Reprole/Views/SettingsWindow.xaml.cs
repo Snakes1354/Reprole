@@ -30,6 +30,10 @@ public partial class SettingsWindow : Window
         _accounts = accounts;
         DelaySlider.Value = Math.Clamp(settings.LaunchDelaySeconds, 1, 30);
         CheckOnStartup.IsChecked = settings.CheckLoginsOnStartup;
+        var confirmItems = ConfirmLaunchBox.Items.Cast<ComboBoxItem>().ToList();
+        ConfirmLaunchBox.SelectedItem = confirmItems.FirstOrDefault(i => (string)i.Tag == settings.ConfirmLaunchAbove.ToString())
+            ?? confirmItems.FirstOrDefault(i => int.Parse((string)i.Tag) >= settings.ConfirmLaunchAbove && (string)i.Tag != "0")
+            ?? confirmItems[^1];
         OnDelayChanged(this, null!);
 
         OptimizeBox.IsChecked = settings.OptimizeEnabled;
@@ -197,6 +201,8 @@ public partial class SettingsWindow : Window
 
         _settings.LaunchDelaySeconds = (int)DelaySlider.Value;
         _settings.CheckLoginsOnStartup = CheckOnStartup.IsChecked == true;
+        _settings.ConfirmLaunchAbove = int.TryParse((ConfirmLaunchBox.SelectedItem as ComboBoxItem)?.Tag as string, out var confirmAbove)
+            ? confirmAbove : 6;
         _settings.OptimizeEnabled = OptimizeBox.IsChecked == true;
         _settings.LowerBackgroundPriority = LowPriorityBox.IsChecked == true;
         _settings.BackgroundEfficiencyMode = EfficiencyBox.IsChecked == true;

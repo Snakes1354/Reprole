@@ -259,6 +259,9 @@
                 <TextBlock x:Name="SummaryText" TextWrapping="Wrap"
                            ToolTip="Totals across all your accounts. Online status refreshes every 30 seconds."/>
             </Border>
+            <Button x:Name="HiddenToggle" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,6,0,0" Padding="10,4"
+                    Visibility="Collapsed" Click="OnShowHiddenClick"
+                    ToolTip="Accounts you hid with right-click → Hide from the list"/>
             <Grid>
                 <ListView x:Name="AccountList" SelectionMode="Extended" ContextMenuOpening="OnAccountMenuOpening"
                           MouseDoubleClick="OnListDoubleClick" SelectionChanged="OnSelectionChanged">
@@ -300,6 +303,8 @@
                             <MenuItem Header="Open profile" Click="OnOpenProfileClick"/>
                             <MenuItem Header="Check login" Click="OnVerifyClick"/>
                             <MenuItem Header="Close this account's client" Click="OnCloseClientClick"/>
+                            <MenuItem x:Name="HideMenuItem" Header="Hide from the list" Click="OnHideAccountClick"
+                                      ToolTip="Move rarely used accounts out of the way, under Show hidden accounts. They aren't removed."/>
                             <Separator/>
                             <MenuItem Header="Move up" Click="OnMoveUpClick"/>
                             <MenuItem Header="Move down" Click="OnMoveDownClick"/>
@@ -379,6 +384,11 @@
                                                     <TextBlock Text="⇢" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="#2563EB"
                                                                FontWeight="Bold" ToolTip="Follows your main account into its server"
                                                                Visibility="{Binding FollowMain, Converter={StaticResource BoolToVisibility}}"/>
+                                                    <Border Background="#94A3B8" CornerRadius="3" Padding="5,0" Margin="6,0,0,0"
+                                                            VerticalAlignment="Center" ToolTip="Hidden: only shown with Show hidden accounts or when searching. Right-click → Show in the list again."
+                                                            Visibility="{Binding IsHidden, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock Text="HIDDEN" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                    </Border>
                                                     <TextBlock Text="📌" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="11"
                                                                ToolTip="Window pinned on top"
                                                                Visibility="{Binding PinOnTop, Converter={StaticResource BoolToVisibility}}"/>

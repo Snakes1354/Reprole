@@ -77,6 +77,7 @@ public sealed class Account : INotifyPropertyChanged
     }
 
     private bool _pinOnTop;
+    private bool _isHidden;
     private int _fpsCap;
     private bool _followMain;
     private bool _isMain;
@@ -95,6 +96,13 @@ public sealed class Account : INotifyPropertyChanged
 
     [JsonIgnore] public bool HasLaunchOrder => _launchOrder > 0;
     [JsonIgnore] public string LaunchOrderText => $"#{_launchOrder}";
+
+    /// <summary>Kept out of the account list unless "Show hidden accounts" is on (or a search finds it).</summary>
+    public bool IsHidden
+    {
+        get => _isHidden;
+        set { _isHidden = value; OnChanged(); }
+    }
 
     /// <summary>Keep this account's Roblox window above other windows.</summary>
     public bool PinOnTop

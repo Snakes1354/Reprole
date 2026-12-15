@@ -51,6 +51,8 @@ Keep Reprole.exe in a folder you own, like Desktop, Documents or Downloads, so i
    Each login uses its own private browser session, so adding one account doesn't log out another.
 3. Select one or more accounts (Ctrl/Shift-click) and click **Launch**, or double-click an account.
    When you launch several accounts, Reprole opens each one as soon as the previous client's window is up (or waits a fixed time, if you turn that off in **Settings → Launching**). Click **■ Stop launching** to cancel the ones still waiting.
+   While it's launching, Reprole's taskbar button fills up like a progress bar (red if one fails), so you can follow it from another window.
+   Launching more than 6 accounts at once asks first, in case it was a misclick (**Settings → Launching → Ask before launching more than**).
    To always open them in the same order (for example, main first), give them a **launch order** number in **Edit details**.
 4. To go straight into a game, see **Joining a game** below.
 5. Keep Reprole open while you play. Multi-instance only works while Reprole is running.
@@ -117,6 +119,12 @@ Accounts in the same server share a coloured dot, so you can see at a glance who
 
 Select accounts, right-click, and choose **Groups → New group with selected…**. Use the same menu to add accounts to, or remove them from, existing groups.
 Pick a group in the drop-down next to the search box. That shows only that group and selects all of it, so **Launch selected** or **Join** sends the whole group. The **✕** beside it deletes the group (the accounts are kept).
+
+### Hidden accounts
+
+Right-click accounts you rarely use → **Hide from the list**. They move to a collapsed section: click **▾ Show N hidden accounts**
+under the list to see them (they have a grey **HIDDEN** badge). A search still finds them. Hidden accounts aren't picked when you
+select a whole group or press Ctrl+A, unless they're shown. Right-click → **Show in the list again** brings one back.
 
 ### Low graphics for alts
 

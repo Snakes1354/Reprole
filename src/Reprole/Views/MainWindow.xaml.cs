@@ -852,7 +852,7 @@ public partial class MainWindow : Window
         if (picker.ShowDialog() != true) return;
 
         if (_busy) { SetStatus("Another launch is running. Try again when it's finished."); return; }
-        if (await ConfirmLaunchAsync(picker.Picked) is not { } ok) return;
+        if (await ConfirmLaunchAsync(picker.Picked, askIfMany: false) is not { } ok) return;
         var plan = ok.Select(a => (a, entries.First(x => x.Account == a).Entry.Target)).ToList();
         SetBusy(true);
         try
@@ -2324,8 +2324,18 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Warns about banned accounts and checks multi-instance. Returns the accounts to launch, or null to stop.</summary>
-    private async Task<List<Account>?> ConfirmLaunchAsync(List<Account> accounts)
+    private async Task<List<Account>?> ConfirmLaunchAsync(List<Account> accounts, bool askIfMany = true)
     {
+        var limit = _settings.ConfirmLaunchAbove;
+        if (askIfMany && limit > 0 && accounts.Count > limit)
+        {
+            var r = MessageBox.Show(this,
+                $"Launch {accounts.Count} accounts?\n\nThat's more than {limit}, so Reprole checks first in case it was a misclick. " +
+                "You can change this in Settings → Launching.",
+                "Launch many accounts", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.OK);
+            if (r != MessageBoxResult.OK) return null;
+        }
+
         var banned = accounts.Where(a => a.IsBanned).ToList();
         if (banned.Count > 0)
         {
@@ -2503,8 +2513,11 @@ public partial class MainWindow : Window
         var changedGraphics = false;
         var failed = 0;
 
+        try
+        {
         for (var i = 0; i < accounts.Count; i++)
         {
+            SetTaskbarProgress(accounts.Count, i, failed > 0);
             var account = accounts[i];
             if (_stopLaunch || _closing)
             {
@@ -2562,6 +2575,11 @@ public partial class MainWindow : Window
             if (i < accounts.Count - 1)
                 await WaitForClientToStartAsync(launchedAt: _lastLaunchAt);
         }
+        }
+        finally
+        {
+            SetTaskbarProgress(0, 0, false); // done (or stopped): back to a plain icon
+        }
 
         Save();
         _ = RefreshPresenceSoonAsync();
@@ -2570,6 +2588,31 @@ public partial class MainWindow : Window
     }
 
     private HashSet<int> _pidsBeforeLaunch = new();
+
+    /// <summary>
+    /// Fills Reprole's taskbar button like a progress bar while launching ("3 of 8 opened"), red
+    /// once one has failed. total 0 clears it.
+    /// </summary>
+    private void SetTaskbarProgress(int total, int done, bool problem)
+    {
+        try
+        {
+            var info = TaskbarItemInfo ??= new System.Windows.Shell.TaskbarItemInfo();
+            if (total <= 0)
+            {
+                info.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
+                info.Description = "";
+                return;
+            }
+            info.ProgressState = problem
+                ? System.Windows.Shell.TaskbarItemProgressState.Error
+                : System.Windows.Shell.TaskbarItemProgressState.Normal;
+            // Show a sliver for the first one so it's visible straight away.
+            info.ProgressValue = Math.Max(0.04, (double)done / total);
+            info.Description = $"Launching: {done} of {total} opened";
+        }
+        catch (Exception) { /* cosmetic */ }
+    }
 
     private static HashSet<int> RunningClientIds()
     {
@@ -3535,7 +3578,59 @@ public partial class MainWindow : Window
         if (item is not Account a) return true;
         if (_groupFilter != null && !a.Groups.Contains(_groupFilter, StringComparer.OrdinalIgnoreCase)) return false;
         var q = SearchBox?.Text.Trim();
-        return string.IsNullOrEmpty(q) || a.SearchText.Contains(q, StringComparison.OrdinalIgnoreCase);
+        if (string.IsNullOrEmpty(q)) return !a.IsHidden || _showHidden; // a search finds hidden accounts too
+        return a.SearchText.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ----- Hidden accounts -----
+
+    private bool _showHidden;
+
+    /// <summary>Account menu: hides the selected accounts, or shows them again if they're all hidden.</summary>
+    private void OnHideAccountClick(object sender, RoutedEventArgs e)
+    {
+        var selected = SelectedAccounts();
+        if (selected.Count == 0) return;
+        var hide = !selected.All(a => a.IsHidden);
+
+        foreach (var a in selected)
+        {
+            a.IsHidden = hide;
+            var from = _accounts.IndexOf(a);
+            if (from < 0) continue;
+            // Hidden accounts sit at the bottom of the list; shown ones go just above them.
+            var to = hide
+                ? _accounts.Count - 1
+                : _accounts.Select((x, i) => (x, i)).FirstOrDefault(p => p.x.IsHidden && p.x != a, (a, _accounts.Count)).i;
+            if (!hide && to > from) to--; // the account itself is above that spot already
+            _accounts.Move(from, Math.Clamp(to, 0, _accounts.Count - 1));
+        }
+        Save();
+        _view.Refresh();
+        UpdateUi();
+
+        var n = selected.Count;
+        SetStatus(hide
+            ? $"Hid {n} account{(n == 1 ? "" : "s")}. They're under \"Show hidden accounts\" below the list, and a search still finds them."
+            : $"{n} account{(n == 1 ? " is" : "s are")} back in the list.");
+    }
+
+    private void OnShowHiddenClick(object sender, RoutedEventArgs e)
+    {
+        _showHidden = !_showHidden;
+        _view.Refresh();
+        UpdateUi();
+    }
+
+    private void UpdateHiddenToggle()
+    {
+        if (HiddenToggle == null) return;
+        var hidden = _accounts.Count(a => a.IsHidden);
+        if (hidden == 0 && _showHidden) _showHidden = false;
+        HiddenToggle.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HiddenToggle.Content = _showHidden
+            ? $"▴  Hide the {hidden} hidden account{(hidden == 1 ? "" : "s")}"
+            : $"▾  Show {hidden} hidden account{(hidden == 1 ? "" : "s")}";
     }
 
     // ----- Account groups -----
@@ -3597,6 +3692,7 @@ public partial class MainWindow : Window
         ShowWindowMenuItem.IsEnabled = selected.Any(a => _tracker.FindByAccount(a) != null);
         LowGfxMenuItem.IsChecked = selected.Count > 0 && selected.All(a => a.LowGraphics);
         PinMenuItem.IsChecked = selected.Count > 0 && selected.All(a => a.PinOnTop);
+        HideMenuItem.Header = selected.Count > 0 && selected.All(a => a.IsHidden) ? "Show in the list again" : "Hide from the list";
         MainMenuItem.IsChecked = selected.Count == 1 && selected[0].UserId == _settings.MainAccountId;
         MainMenuItem.IsEnabled = selected.Count == 1;
         var hasMain = _accounts.Any(a => a.UserId == _settings.MainAccountId);
@@ -4015,6 +4111,7 @@ public partial class MainWindow : Window
     {
         var count = AccountList.SelectedItems.Count;
         EmptyHint.Visibility = _accounts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateHiddenToggle();
         LaunchButton.IsEnabled = !_busy && count > 0;
         LaunchButton.Content = count > 1 ? $"▶  Launch {count} accounts" : "▶  Launch selected";
         JoinButton.IsEnabled = !_busy && _accounts.Count > 0;

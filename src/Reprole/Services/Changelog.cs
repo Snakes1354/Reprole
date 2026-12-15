@@ -8,6 +8,12 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 23, 0), new[]
+        {
+            "Hidden accounts: right-click → Hide from the list moves rarely used accounts under a Show hidden accounts button below the list. A search still finds them.",
+            "Confirm big launches: Reprole asks before launching more than 6 accounts at once (change it in Settings → Launching).",
+            "Launch progress on the taskbar: Reprole's taskbar button fills up as accounts open, and turns red if one fails.",
+        }),
         new(new Version(1, 22, 0), new[]
         {
             "Join a player: right-click accounts → Join a player… and type a username; those accounts join the server that player is in.",

@@ -8,6 +8,9 @@ public sealed class AppSettings
     /// <summary>Pause between launches when several accounts are launched together.</summary>
     public int LaunchDelaySeconds { get; set; } = 5;
 
+    /// <summary>Ask before launching more than this many accounts at once (0 = never ask).</summary>
+    public int ConfirmLaunchAbove { get; set; } = 6;
+
     /// <summary>Check every saved login (and load Robux) when Reprole starts.</summary>
     public bool CheckLoginsOnStartup { get; set; } = true;
 
