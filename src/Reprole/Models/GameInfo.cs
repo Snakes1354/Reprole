@@ -11,6 +11,7 @@ public sealed class GameInfo : INotifyPropertyChanged
     private string? _iconUrl;
     private long? _playing;
     private bool _isFavorite;
+    private int _joinCount;
 
     public long PlaceId { get; set; }
     public long UniverseId { get; set; }
@@ -21,10 +22,23 @@ public sealed class GameInfo : INotifyPropertyChanged
     /// </summary>
     public string Input { get; set; } = "";
 
+    /// <summary>How many times this favourite was joined (for "Sort by most joined").</summary>
+    public int JoinCount
+    {
+        get => _joinCount;
+        set { _joinCount = value; OnChanged(); OnChanged(nameof(FavoriteButtonTip)); }
+    }
+
+    /// <summary>Tooltip on the favourites bar.</summary>
+    [JsonIgnore]
+    public string FavoriteButtonTip =>
+        $"Join {Name}" + (JoinCount > 0 ? $" (joined {JoinCount} time{(JoinCount == 1 ? "" : "s")})" : "") +
+        "\nDrag to reorder. Right-click for more.";
+
     public string Name
     {
         get => _name;
-        set { _name = value; OnChanged(); }
+        set { _name = value; OnChanged(); OnChanged(nameof(FavoriteButtonTip)); }
     }
 
     public string? IconUrl

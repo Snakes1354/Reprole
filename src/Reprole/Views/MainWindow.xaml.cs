@@ -1737,6 +1737,7 @@ public partial class MainWindow : Window
         }
 
         _ = RememberPlaceAsync(input, target.PlaceId, gameName);
+        CountFavoriteJoin(input, target.PlaceId);
         if (_settings.SameServerForAll && selected.Count > 1 && target.IsPlainPublic)
             await LaunchTogetherAsync(selected, target);
         else
@@ -1833,7 +1834,49 @@ public partial class MainWindow : Window
         window.Show();
     }
 
-    public async Task JoinUserByNameAsync(string username)
+    /// <summary>Account menu: the selected accounts join a player typed by name.</summary>
+    private async void OnJoinPlayerClick(object sender, RoutedEventArgs e)
+    {
+        var accounts = SelectedAccounts();
+        if (accounts.Count == 0) return;
+        var who = accounts.Count == 1 ? accounts[0].Label : $"These {accounts.Count} accounts";
+        var text = InputDialog.Ask(this, "Join a player",
+            $"Roblox username or profile link. {who} will join the server that player is in, if their privacy settings allow it.",
+            _settings.LastJoinedPlayer)?.Trim();
+        if (string.IsNullOrEmpty(text)) return;
+
+        try
+        {
+            if (text.Contains("roblox.com", StringComparison.OrdinalIgnoreCase) &&
+                GameLink.Parse(text) is { FollowUserId: > 0 } link)
+            {
+                await JoinUserAsync(link.FollowUserId, null, accounts: accounts);
+                return;
+            }
+        }
+        catch (FormatException) { /* not a profile link: treat it as a name */ }
+
+        var name = text.TrimStart('@');
+        if (name.Length == 0 || name.Contains(' '))
+        {
+            MessageBox.Show(this, "Type a Roblox username (no spaces) or paste a profile link.", "Join a player");
+            return;
+        }
+        _settings.LastJoinedPlayer = name;
+        Storage.SaveSettings(_settings);
+        await JoinUserByNameAsync(name, accounts);
+    }
+
+    /// <summary>Account menu: the selected account's friends who are in a game, to join one.</summary>
+    private void OnJoinFriendMenuClick(object sender, RoutedEventArgs e)
+    {
+        var accounts = SelectedAccounts();
+        if (accounts.Count == 0) return;
+        var window = new FriendsWindow(_accounts.ToList(), this, joinWith: accounts) { Owner = this };
+        window.Show();
+    }
+
+    public async Task JoinUserByNameAsync(string username, List<Account>? accounts = null)
     {
         if (_accounts.FirstOrDefault() is not { } first) return;
         try
@@ -1846,7 +1889,7 @@ public partial class MainWindow : Window
                 SetStatus("Ready");
                 return;
             }
-            await JoinUserAsync(user.Id, user.Name);
+            await JoinUserAsync(user.Id, user.Name, accounts: accounts);
         }
         catch (Exception ex)
         {
@@ -1922,6 +1965,11 @@ public partial class MainWindow : Window
 
     private async void OnFavoriteGameClick(object sender, RoutedEventArgs e)
     {
+        if (_favoriteDragged)
+        {
+            _favoriteDragged = false; // the button was dragged, not clicked
+            return;
+        }
         if ((sender as FrameworkElement)?.DataContext is not GameInfo game) return;
         GameBox.Text = game.JoinInput;
         JobIdBox.Text = "";
@@ -1985,6 +2033,103 @@ public partial class MainWindow : Window
     }
 
     private readonly ObservableCollection<GameInfo> _favorites = new();
+
+    /// <summary>Counts a join towards "Sort by most joined" when it's for a favourite game.</summary>
+    private void CountFavoriteJoin(string input, long placeId)
+    {
+        var input2 = input.Trim();
+        var fav = _settings.FavoriteGames.FirstOrDefault(f => f.JoinInput == input2)
+                  ?? (placeId > 0 ? _settings.FavoriteGames.FirstOrDefault(f => f.PlaceId == placeId && string.IsNullOrEmpty(f.Input)) : null);
+        if (fav == null) return;
+        fav.JoinCount++;
+        Storage.SaveSettings(_settings);
+    }
+
+    // Dragging favourites to reorder them.
+    private Point _favoriteDragStart;
+    private GameInfo? _favoriteDragItem;
+    private bool _favoriteDragged;
+
+    private void OnFavoriteMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _favoriteDragStart = e.GetPosition(this);
+        _favoriteDragItem = (sender as FrameworkElement)?.DataContext as GameInfo;
+        _favoriteDragged = false;
+    }
+
+    private void OnFavoriteMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _favoriteDragItem == null || _favorites.Count < 2) return;
+        var delta = e.GetPosition(this) - _favoriteDragStart;
+        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+
+        var item = _favoriteDragItem;
+        _favoriteDragItem = null;
+        _favoriteDragged = true;
+        try
+        {
+            if (sender is UIElement source && source.IsMouseCaptured) source.ReleaseMouseCapture();
+            DragDrop.DoDragDrop((DependencyObject)sender, new DataObject(typeof(GameInfo), item), DragDropEffects.Move);
+        }
+        finally
+        {
+            // A Click can still arrive after the drop; ignore it, then forget the drag.
+            Dispatcher.BeginInvoke(() => _favoriteDragged = false, DispatcherPriority.Input);
+        }
+    }
+
+    private void OnFavoriteDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(GameInfo)) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnFavoriteDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(GameInfo)) is not GameInfo dragged ||
+            (sender as FrameworkElement)?.DataContext is not GameInfo target || dragged == target) return;
+        var list = _settings.FavoriteGames;
+        var to = list.IndexOf(target);
+        if (to < 0 || !list.Remove(dragged)) return;
+        list.Insert(Math.Min(to, list.Count), dragged);
+        Storage.SaveSettings(_settings);
+        RefreshFavorites();
+        e.Handled = true;
+    }
+
+    private void OnMoveFavoriteLeftClick(object sender, RoutedEventArgs e) => MoveFavorite(sender, -1);
+    private void OnMoveFavoriteRightClick(object sender, RoutedEventArgs e) => MoveFavorite(sender, +1);
+
+    private void MoveFavorite(object sender, int by)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not GameInfo game) return;
+        var list = _settings.FavoriteGames;
+        var from = list.IndexOf(game);
+        var to = from + by;
+        if (from < 0 || to < 0 || to >= list.Count) return;
+        list.RemoveAt(from);
+        list.Insert(to, game);
+        Storage.SaveSettings(_settings);
+        RefreshFavorites();
+    }
+
+    private void OnSortFavoritesClick(object sender, RoutedEventArgs e)
+    {
+        if (_settings.FavoriteGames.All(f => f.JoinCount == 0))
+        {
+            SetStatus("No joins counted yet: favourites are counted each time you join them (from version 1.22.0).");
+            return;
+        }
+        // Stable: games joined equally often keep their current order.
+        var sorted = _settings.FavoriteGames.Select((f, i) => (f, i))
+            .OrderByDescending(x => x.f.JoinCount).ThenBy(x => x.i).Select(x => x.f).ToList();
+        _settings.FavoriteGames.Clear();
+        _settings.FavoriteGames.AddRange(sorted);
+        Storage.SaveSettings(_settings);
+        RefreshFavorites();
+        SetStatus("Favourites sorted by how often you join them.");
+    }
 
     private void RefreshFavorites()
     {

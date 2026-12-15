@@ -62,7 +62,8 @@ There are several quick ways:
 - **Search by name:** click **🔍 Find game** (or type a name like `adopt me` in the Game box and press Enter).
   Pick a game from the results and click **Join**.
 - **Favourites:** click **☆** in search results, or next to the Game box, to add a game to the favourites bar.
-  After that, one click on its button joins it. Right-click a favourite to remove it.
+  After that, one click on its button joins it. Drag favourites to change their order. Right-click one to
+  **Move left**, **Move right**, **Sort all by most joined** (Reprole counts each time you join a favourite) or remove it.
 - **Import Roblox favourites:** right-click an account (or the **☆** next to the Game box) → **Import Roblox favourites…**
   lists the games that account favourited on Roblox. Tick the ones you want and click **Add**; the newest 15 are ticked for you,
   and games already on the bar are greyed out. With several accounts selected, their favourites are combined.
@@ -86,6 +87,10 @@ Click **👥 Friends / join a user**:
 
 - **Friends online** lists the friends of your accounts who are online, which game they're in, and which of your accounts they're friends with. Click **Join** to go into their game. The list updates every minute.
 - **Join a user:** type any username (or paste a profile link) and press **Join**.
+
+Shortcuts from the account list: right-click accounts → **Join a player…** asks for a username and sends just those accounts
+into that player's server, and **Join a friend…** opens the friends list for that account with **Only in a game** ticked;
+clicking **Join** there sends that account in without asking which accounts to use.
 
 You can also type `@username`, or paste a profile link like `roblox.com/users/123/profile`, into the Game box.
 Joining someone only works if their Roblox privacy settings let your accounts join them. For most people that means your accounts need to be their friends.

@@ -146,6 +146,9 @@ public sealed class AppSettings
     /// <summary>Favourite games, shown as one-click buttons above the Game box.</summary>
     public List<GameInfo> FavoriteGames { get; set; } = new();
 
+    /// <summary>The last player typed into "Join a player", offered next time.</summary>
+    public string LastJoinedPlayer { get; set; } = "";
+
     /// <summary>Accounts picked last time Join was used with nothing selected.</summary>
     public List<long> LastJoinAccountIds { get; set; } = new();
 

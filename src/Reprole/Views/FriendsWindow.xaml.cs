@@ -40,17 +40,35 @@ public partial class FriendsWindow : Window
 
     private readonly List<Account> _accounts;
     private readonly MainWindow _main;
+
+    /// <summary>The accounts that join, when opened from an account's menu (null: ask, as usual).</summary>
+    private readonly List<Account>? _joinWith;
+
+    private List<FriendRow> _rows = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(60) };
     private bool _loading;
 
-    public FriendsWindow(List<Account> accounts, MainWindow main)
+    public FriendsWindow(List<Account> accounts, MainWindow main, List<Account>? joinWith = null)
     {
         InitializeComponent();
         _accounts = accounts;
         _main = main;
-        AccountBox.ItemsSource = new[] { new AccountChoice("All my accounts", null) }
+        _joinWith = joinWith is { Count: > 0 } ? joinWith : null;
+        var choices = new[] { new AccountChoice("All my accounts", null) }
             .Concat(accounts.Select(a => new AccountChoice(a.Label, a))).ToList();
+        AccountBox.ItemsSource = choices;
         AccountBox.SelectedIndex = 0;
+
+        if (_joinWith != null)
+        {
+            // Opened as "Join a friend" for these accounts: their friends, in a game, and they do the joining.
+            var who = _joinWith.Count == 1 ? _joinWith[0].Label : $"{_joinWith.Count} accounts";
+            Title = $"Join a friend ({who})";
+            if (_joinWith.Count == 1)
+                AccountBox.SelectedItem = choices.FirstOrDefault(c => c.Account == _joinWith[0]) ?? choices[0];
+            InGameOnlyBox.IsChecked = true;
+            JoinHint.Text = $"Type a username or paste a profile link. {who} will join the game that person is in, if their privacy settings allow it.";
+        }
 
         _timer.Tick += async (_, _) => await LoadAsync();
         Loaded += async (_, _) => { _timer.Start(); await LoadAsync(); };
@@ -116,15 +134,16 @@ public partial class FriendsWindow : Window
             var list = rows.Values
                 .OrderByDescending(r => r.Presence.Type == 2).ThenByDescending(r => r.Presence.Type == 3)
                 .ThenBy(r => r.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
-            List.ItemsSource = list;
+            _rows = list;
+            ShowRows();
 
             var inGame = list.Count(r => r.InGame);
             CountText.Text = $"{list.Count} friend(s) online, {inGame} in a game. Updates every minute." +
                              (errors > 0 ? $" Couldn't load friends for {errors} account(s) (check their logins)." : "");
-            EmptyText.Text = errors == scope.Count && errors > 0
+            _emptyText = errors == scope.Count && errors > 0
                 ? "Couldn't load friends. Check that your accounts are still logged in."
                 : "None of these accounts' friends are online right now.";
-            EmptyText.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowRows();
         }
         catch (Exception ex)
         {
@@ -138,11 +157,33 @@ public partial class FriendsWindow : Window
         }
     }
 
+    private string _emptyText = "";
+
+    /// <summary>Shows the loaded friends, only those in a game if that box is ticked.</summary>
+    private void ShowRows()
+    {
+        var onlyInGame = InGameOnlyBox.IsChecked == true;
+        var shown = onlyInGame ? _rows.Where(r => r.InGame).ToList() : _rows;
+        List.ItemsSource = shown;
+        if (shown.Count > 0)
+        {
+            EmptyText.Visibility = Visibility.Collapsed;
+            return;
+        }
+        EmptyText.Text = _rows.Count > 0 && onlyInGame
+            ? "Friends are online, but none of them are in a game right now. Untick \"Only in a game\" to see them."
+            : _emptyText;
+        EmptyText.Visibility = EmptyText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnInGameOnlyClick(object sender, RoutedEventArgs e) => ShowRows();
+
     private async void OnRefreshClick(object sender, RoutedEventArgs e) => await LoadAsync();
 
     private async void OnAccountChanged(object sender, SelectionChangedEventArgs e)
     {
         List.ItemsSource = null;
+        _rows = new List<FriendRow>();
         await LoadAsync();
     }
 
@@ -150,7 +191,8 @@ public partial class FriendsWindow : Window
     {
         if ((sender as FrameworkElement)?.DataContext is not FriendRow row) return;
         _main.Activate();
-        await _main.JoinUserAsync(row.UserId, string.IsNullOrEmpty(row.Name) ? row.DisplayName : row.Name, row.Presence);
+        await _main.JoinUserAsync(row.UserId, string.IsNullOrEmpty(row.Name) ? row.DisplayName : row.Name, row.Presence,
+            _joinWith);
     }
 
     private async void OnJoinUserClick(object sender, RoutedEventArgs e) => await JoinTypedUserAsync();
@@ -178,13 +220,13 @@ public partial class FriendsWindow : Window
                 GameLink.Parse(text) is { FollowUserId: > 0 } link)
             {
                 _main.Activate();
-                await _main.JoinUserAsync(link.FollowUserId, null);
+                await _main.JoinUserAsync(link.FollowUserId, null, accounts: _joinWith);
                 return;
             }
         }
         catch (FormatException) { }
 
         _main.Activate();
-        await _main.JoinUserByNameAsync(text);
+        await _main.JoinUserByNameAsync(text.TrimStart('@'), _joinWith);
     }
 }

@@ -95,9 +95,15 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Button Margin="0,0,8,0" Padding="4,4,12,4" Click="OnFavoriteGameClick"
-                                            ToolTip="{Binding Name, StringFormat='Join {0}'}">
+                                            ToolTip="{Binding FavoriteButtonTip}" AllowDrop="True"
+                                            PreviewMouseLeftButtonDown="OnFavoriteMouseDown" PreviewMouseMove="OnFavoriteMouseMove"
+                                            DragOver="OnFavoriteDragOver" Drop="OnFavoriteDrop">
                                         <Button.ContextMenu>
                                             <ContextMenu>
+                                                <MenuItem Header="Move left" Click="OnMoveFavoriteLeftClick"/>
+                                                <MenuItem Header="Move right" Click="OnMoveFavoriteRightClick"/>
+                                                <MenuItem Header="Sort all by most joined" Click="OnSortFavoritesClick"/>
+                                                <Separator/>
                                                 <MenuItem Header="Remove from favourites" Click="OnRemoveFavoriteClick"/>
                                             </ContextMenu>
                                         </Button.ContextMenu>
@@ -284,6 +290,10 @@
                             <MenuItem Header="Log in again…" Click="OnReloginClick"/>
                             <MenuItem Header="Sign out everywhere else…" Click="OnSignOutOthersClick"
                                       ToolTip="If someone else has this login, make their copy stop working"/>
+                            <MenuItem Header="Join a player…" Click="OnJoinPlayerClick"
+                                      ToolTip="Type a Roblox username: these accounts join the server that player is in"/>
+                            <MenuItem Header="Join a friend…" Click="OnJoinFriendMenuClick"
+                                      ToolTip="See this account's friends who are in a game, and join one"/>
                             <MenuItem Header="Import Roblox favourites…" Click="OnImportFavoritesClick"
                                       ToolTip="Add the games this account favourited on Roblox to the favourites bar"/>
                             <MenuItem Header="Copy username" Click="OnCopyUsernameClick"/>

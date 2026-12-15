@@ -12,13 +12,15 @@
             <TextBox x:Name="UserBox" Padding="6,5" VerticalContentAlignment="Center" KeyDown="OnUserBoxKeyDown"
                      ToolTip="A Roblox username, or a profile link (roblox.com/users/123/profile)"/>
         </DockPanel>
-        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,0,0,16"
+        <TextBlock x:Name="JoinHint" DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,0,0,16"
                    Text="Type a username or paste a profile link. Your accounts join the game that person is in, if their privacy settings allow it. Joining uses the accounts selected in the main window, or asks which ones."/>
 
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <Button DockPanel.Dock="Right" x:Name="RefreshButton" Content="↻  Refresh" Margin="8,0,0,0" Padding="10,5" Click="OnRefreshClick"/>
             <ComboBox x:Name="AccountBox" DockPanel.Dock="Right" Width="180" Height="28" SelectionChanged="OnAccountChanged"
                       DisplayMemberPath="Text"/>
+            <CheckBox x:Name="InGameOnlyBox" DockPanel.Dock="Right" Content="Only in a game" VerticalAlignment="Center"
+                      Margin="0,0,12,0" Click="OnInGameOnlyClick"/>
             <TextBlock Text="Friends online" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </DockPanel>
         <TextBlock x:Name="CountText" DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="{DynamicResource Muted}"

@@ -8,6 +8,12 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 22, 0), new[]
+        {
+            "Join a player: right-click accounts → Join a player… and type a username; those accounts join the server that player is in.",
+            "Join a friend: right-click an account → Join a friend… lists its friends who are in a game; Join sends that account straight in.",
+            "Reorder favourites: drag games on the favourites bar, or right-click one for Move left, Move right and Sort all by most joined.",
+        }),
         new(new Version(1, 21, 0), new[]
         {
             "Import Roblox favourites: right-click an account (or the ☆ next to the Game box) → Import Roblox favourites… to add the games it favourited on Roblox to the favourites bar.",
