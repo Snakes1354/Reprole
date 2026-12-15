@@ -2003,6 +2003,121 @@ public partial class MainWindow : Window
         Storage.SaveSettings(_settings);
     }
 
+    // ----- Import favourites from Roblox -----
+
+    /// <summary>Account menu: import the selected accounts' Roblox favourites.</summary>
+    private async void OnImportFavoritesClick(object sender, RoutedEventArgs e) =>
+        await ImportRobloxFavoritesAsync(SelectedAccounts());
+
+    /// <summary>Right-click on ☆: asks whose favourites to import.</summary>
+    private async void OnImportFavoritesFromStarClick(object sender, RoutedEventArgs e)
+    {
+        if (_accounts.Count == 0)
+        {
+            SetStatus("Add an account first: favourites are read from its Roblox profile.");
+            return;
+        }
+        var accounts = _accounts.ToList();
+        if (accounts.Count > 1)
+        {
+            var preselect = SelectedAccounts().Select(a => a.UserId).ToList();
+            if (preselect.Count == 0) preselect.Add(accounts[0].UserId);
+            var picker = new AccountPickerWindow(accounts, preselect, "",
+                header: "Whose Roblox favourites should be imported?", okText: "Next") { Owner = this, Title = "Import Roblox favourites" };
+            if (picker.ShowDialog() != true || picker.Picked.Count == 0) return;
+            accounts = picker.Picked;
+        }
+        await ImportRobloxFavoritesAsync(accounts);
+    }
+
+    private bool _importingFavorites;
+
+    private async Task ImportRobloxFavoritesAsync(List<Account> accounts)
+    {
+        if (accounts.Count == 0 || _importingFavorites) return;
+        _importingFavorites = true;
+        try
+        {
+            SetStatus(accounts.Count == 1
+                ? $"Loading {accounts[0].Label}'s Roblox favourites…"
+                : $"Loading the Roblox favourites of {accounts.Count} accounts…");
+
+            // Newest first per account; a game favourited by several accounts is listed once.
+            var found = new List<(GameInfo Game, List<string> From)>();
+            var failed = new List<string>();
+            foreach (var account in accounts)
+            {
+                List<GameInfo> games;
+                try
+                {
+                    games = await RobloxApi.GetFavoriteGamesAsync(account.UserId,
+                        string.IsNullOrEmpty(account.Cookie) ? null : account.Cookie);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+                {
+                    failed.Add(account.Label);
+                    continue;
+                }
+                foreach (var g in games)
+                {
+                    var existing = found.FindIndex(f => f.Game.UniverseId == g.UniverseId);
+                    if (existing >= 0) found[existing].From.Add(account.Label);
+                    else found.Add((g, new List<string> { account.Label }));
+                }
+            }
+
+            if (found.Count == 0)
+            {
+                var msg = failed.Count == accounts.Count
+                    ? "Couldn't load favourites from Roblox. Check your internet connection, or that the login hasn't expired (Check login)."
+                    : "No favourite games found. Favourite a game on Roblox (the ☆ on its page) and try again.";
+                SetStatus(msg);
+                MessageBox.Show(this, msg, "Import Roblox favourites");
+                return;
+            }
+
+            await RobloxApi.FillGameDetailsAsync(found.Select(f => f.Game).ToList()); // icons and player counts
+
+            var have = _settings.FavoriteGames.Where(f => string.IsNullOrEmpty(f.Input)).Select(f => f.PlaceId).ToHashSet();
+            var fromText = accounts.Count == 1 ? accounts[0].Label : $"{accounts.Count} accounts";
+            var dlg = new ImportFavoritesWindow(
+                found.Select(f => (f.Game, string.Join(", ", f.From))).ToList(), have, fromText, accounts.Count > 1)
+            { Owner = this };
+            if (failed.Count > 0) dlg.Title += $" (couldn't load: {string.Join(", ", failed)})";
+            if (dlg.ShowDialog() != true)
+            {
+                SetStatus("");
+                return;
+            }
+
+            var added = 0;
+            foreach (var game in dlg.Picked)
+            {
+                if (_settings.FavoriteGames.Any(f => f.PlaceId == game.PlaceId && string.IsNullOrEmpty(f.Input))) continue;
+                _settings.FavoriteGames.Add(new GameInfo
+                {
+                    PlaceId = game.PlaceId,
+                    UniverseId = game.UniverseId,
+                    Name = game.Name,
+                    IconUrl = game.IconUrl,
+                });
+                added++;
+            }
+            if (added == 0)
+            {
+                SetStatus("No games added.");
+                return;
+            }
+            Storage.SaveSettings(_settings);
+            RefreshFavorites();
+            SetStatus($"Added {added} game{(added == 1 ? "" : "s")} to your favourites. Click one to join it.");
+        }
+        finally
+        {
+            _importingFavorites = false;
+        }
+    }
+
     // ----- Game links from the clipboard, drag and drop, Enter -----
 
     private string? _lastClipboard;

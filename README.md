@@ -63,6 +63,9 @@ There are several quick ways:
   Pick a game from the results and click **Join**.
 - **Favourites:** click **☆** in search results, or next to the Game box, to add a game to the favourites bar.
   After that, one click on its button joins it. Right-click a favourite to remove it.
+- **Import Roblox favourites:** right-click an account (or the **☆** next to the Game box) → **Import Roblox favourites…**
+  lists the games that account favourited on Roblox. Tick the ones you want and click **Add**; the newest 15 are ticked for you,
+  and games already on the bar are greyed out. With several accounts selected, their favourites are combined.
 - **Copy a link:** copy a game link from your browser, then switch to Reprole. It's filled in for you, so just press **Enter**.
   You can also drag a link onto the window.
 - **Recent games** are in the Game box's drop-down list and at the top of **Find game**.

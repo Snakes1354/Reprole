@@ -78,7 +78,13 @@
                 <!-- Favourite games: one click joins -->
                 <DockPanel x:Name="FavoritesRow" Margin="0,0,0,8" Visibility="Collapsed">
                     <TextBlock Text="★" Foreground="#EAB308" FontSize="15" VerticalAlignment="Center" Margin="2,0,10,0"
-                               ToolTip="Favourite games: click one to join"/>
+                               ToolTip="Favourite games: click one to join. Right-click to import your Roblox favourites.">
+                        <TextBlock.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Import Roblox favourites…" Click="OnImportFavoritesFromStarClick"/>
+                            </ContextMenu>
+                        </TextBlock.ContextMenu>
+                    </TextBlock>
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <ItemsControl x:Name="FavoritesBar">
                             <ItemsControl.ItemsPanel>
@@ -135,7 +141,13 @@
                     </ComboBox>
                     <Button Grid.Column="2" Content="☆" Margin="6,0,0,0" Padding="10,5" FontSize="14"
                             Foreground="#EAB308" HorizontalContentAlignment="Center" Click="OnAddFavoriteClick"
-                            ToolTip="Add this game to the favourites bar"/>
+                            ToolTip="Add this game to the favourites bar (right-click to import your Roblox favourites)">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Import Roblox favourites…" Click="OnImportFavoritesFromStarClick"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
                     <StackPanel Grid.Column="3" Orientation="Horizontal">
                         <Button Content="🔍  Find game" Margin="6,0,0,0" Padding="12,6" Click="OnFindGameClick"
                                 ToolTip="Search for a game by name"/>
@@ -272,6 +284,8 @@
                             <MenuItem Header="Log in again…" Click="OnReloginClick"/>
                             <MenuItem Header="Sign out everywhere else…" Click="OnSignOutOthersClick"
                                       ToolTip="If someone else has this login, make their copy stop working"/>
+                            <MenuItem Header="Import Roblox favourites…" Click="OnImportFavoritesClick"
+                                      ToolTip="Add the games this account favourited on Roblox to the favourites bar"/>
                             <MenuItem Header="Copy username" Click="OnCopyUsernameClick"/>
                             <MenuItem Header="Open profile" Click="OnOpenProfileClick"/>
                             <MenuItem Header="Check login" Click="OnVerifyClick"/>

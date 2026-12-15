@@ -116,4 +116,45 @@ public static partial class RobloxApi
             }
         }
     }
+
+    /// <summary>
+    /// The games a user has favourited on Roblox, newest first (at most <paramref name="max"/>).
+    /// Uses the account's own login, so it works even if its inventory is private.
+    /// </summary>
+    public static async Task<List<GameInfo>> GetFavoriteGamesAsync(long userId, string? cookie, int max = 200)
+    {
+        var games = new List<GameInfo>();
+        string? cursor = null;
+        do
+        {
+            var url = $"https://games.roblox.com/v2/users/{userId}/favorite/games?limit=50&sortOrder=Desc" +
+                      (cursor != null ? $"&cursor={Uri.EscapeDataString(cursor)}" : "");
+            using var req = NewRequest(HttpMethod.Get, url, cookie);
+            using var res = await Http.SendAsync(req);
+            res.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+
+            if (doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var g in data.EnumerateArray())
+                {
+                    if (!g.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number) continue;
+                    if (!g.TryGetProperty("rootPlace", out var root) || root.ValueKind != JsonValueKind.Object ||
+                        !root.TryGetProperty("id", out var place) || place.ValueKind != JsonValueKind.Number) continue;
+                    games.Add(new GameInfo
+                    {
+                        UniverseId = id.GetInt64(),
+                        PlaceId = place.GetInt64(),
+                        Name = g.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String
+                            ? n.GetString() ?? "" : $"Place {place.GetInt64()}"
+                    });
+                }
+            }
+
+            cursor = doc.RootElement.TryGetProperty("nextPageCursor", out var next) && next.ValueKind == JsonValueKind.String
+                ? next.GetString() : null;
+        } while (!string.IsNullOrEmpty(cursor) && games.Count < max);
+
+        return games.DistinctBy(g => g.UniverseId).Take(max).ToList();
+    }
 }

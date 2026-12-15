@@ -8,6 +8,10 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 21, 0), new[]
+        {
+            "Import Roblox favourites: right-click an account (or the ☆ next to the Game box) → Import Roblox favourites… to add the games it favourited on Roblox to the favourites bar.",
+        }),
         new(new Version(1, 20, 0), new[]
         {
             "Smarter anti-AFK: each client has its own timer that restarts when you use it, so only clients left alone get a key press, at slightly random times. The window you're playing in is never touched.",
