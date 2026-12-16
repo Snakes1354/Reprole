@@ -81,6 +81,8 @@
                                 <ComboBoxItem Content="Same as Windows" Tag="System"/>
                                 <ComboBoxItem Content="Light" Tag="Light"/>
                                 <ComboBoxItem Content="Dark" Tag="Dark"/>
+                                <ComboBoxItem Content="Glass (Windows 11)" Tag="Glass"
+                                              ToolTip="See-through frosted windows that blur your desktop behind them. Light or dark follows Windows. Needs Windows 11; on Windows 10 it looks like the normal theme."/>
                             </ComboBox>
                         </DockPanel>
                         <DockPanel Margin="0,-6,0,16">

@@ -8,6 +8,11 @@ public static class Changelog
     /// <summary>Newest first. Add an entry here for every release.</summary>
     public static readonly Release[] Releases =
     {
+        new(new Version(1, 25, 0), new[]
+        {
+            "Glass theme: Settings → Appearance → Theme → Glass gives Reprole see-through, frosted windows that blur your desktop behind them. Light or dark follows Windows. Needs Windows 11.",
+            "Right-click menus now open their submenus (Graphics level, Frame rate cap, Groups, Join server of) and show a tick next to options that are on.",
+        }),
         new(new Version(1, 24, 0), new[]
         {
             "Graphics level per account: right-click accounts → Graphics level to pick a Roblox graphics level from 1 to 10 they launch with, like 10 for your main and 3 for alts. They get a teal GFX badge; Don't change keeps your own setting.",

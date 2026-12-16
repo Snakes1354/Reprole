@@ -87,7 +87,7 @@
                 <Setter Property="Foreground" Value="{DynamicResource Text}"/>
             </Style>
             <Style TargetType="ToolTip">
-                <Setter Property="Background" Value="{DynamicResource Surface}"/>
+                <Setter Property="Background" Value="{DynamicResource PopupBg}"/>
                 <Setter Property="Foreground" Value="{DynamicResource Text}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
             </Style>
@@ -120,7 +120,7 @@
                                          VerticalContentAlignment="Center" IsReadOnly="{TemplateBinding IsReadOnly}"/>
                                 <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
                                        PopupAnimation="Fade" IsOpen="{TemplateBinding IsDropDownOpen}">
-                                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}"
+                                    <Border Background="{DynamicResource PopupBg}" BorderBrush="{DynamicResource Border}"
                                             BorderThickness="1" CornerRadius="4" Margin="0,2,0,0" Padding="2"
                                             MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                                             MaxHeight="{TemplateBinding MaxDropDownHeight}">
@@ -223,7 +223,7 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="ContextMenu">
-                            <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}"
+                            <Border Background="{DynamicResource PopupBg}" BorderBrush="{DynamicResource Border}"
                                     BorderThickness="1" CornerRadius="6" Padding="4">
                                 <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
                             </Border>
@@ -235,11 +235,37 @@
                 <Setter Property="Foreground" Value="{DynamicResource Text}"/>
                 <Setter Property="Template">
                     <Setter.Value>
+                        <!-- Shows a tick for checked items, and opens submenus to the right. -->
                         <ControlTemplate TargetType="MenuItem">
-                            <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="12,6" MinWidth="180">
-                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
-                            </Border>
+                            <Grid>
+                                <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="6,6,10,6" MinWidth="180">
+                                    <DockPanel>
+                                        <TextBlock x:Name="Check" DockPanel.Dock="Left" Width="18" Text="✓" FontWeight="Bold"
+                                                   Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Visibility="Hidden"/>
+                                        <Path x:Name="Arrow" DockPanel.Dock="Right" Data="M0,0 L4,4 L0,8" Margin="14,0,0,0"
+                                              Stroke="{DynamicResource Muted}" StrokeThickness="1.5" VerticalAlignment="Center"
+                                              Visibility="Collapsed"/>
+                                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Border>
+                                <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="2" VerticalOffset="-5"
+                                       AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                                       IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <Border Background="{DynamicResource PopupBg}" BorderBrush="{DynamicResource Border}"
+                                            BorderThickness="1" CornerRadius="6" Padding="4">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="480">
+                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                        </ScrollViewer>
+                                    </Border>
+                                </Popup>
+                            </Grid>
                             <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="Role" Value="SubmenuHeader">
+                                    <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+                                </Trigger>
                                 <Trigger Property="IsHighlighted" Value="True">
                                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBg}"/>
                                 </Trigger>

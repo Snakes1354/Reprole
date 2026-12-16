@@ -3,6 +3,8 @@
     <!-- Dark theme: every colour the app uses. Dark.xaml and Light.xaml must have the same keys. -->
     <SolidColorBrush x:Key="WindowBg" Color="#16181D"/>
     <SolidColorBrush x:Key="Surface" Color="#1C1F26"/>
+    <!-- Menus, drop-downs and tooltips: always solid, even in the glass theme. -->
+    <SolidColorBrush x:Key="PopupBg" Color="#1C1F26"/>
     <SolidColorBrush x:Key="Panel" Color="#1F232B"/>
     <SolidColorBrush x:Key="Border" Color="#2E333D"/>
     <SolidColorBrush x:Key="Text" Color="#E6E9EF"/>

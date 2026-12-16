@@ -27,7 +27,7 @@ Reprole is a Windows app for running several Roblox accounts at the same time.
 - **Notes and colour tags:** label accounts so you can tell them apart at a glance.
 - **Live previews:** watch every Roblox window at once in one small window, and click one to switch to it.
 - **Getting started guide** on first start (and in Settings), plus a choice of **highlight colours**.
-- **Dark mode**, an **activity log**, and **Discord notifications** for crashes, disconnects and expired logins.
+- **Dark mode** and a **glass theme**, an **activity log**, and **Discord notifications** for crashes, disconnects and expired logins.
 - **Online status:** see whether each account is offline, online, or in a game, and which one.
 - **Backups:** export your accounts to a password-protected file to move them to another PC.
 - **Auto-update:** new versions download and install themselves, and your Roblox clients stay open. A **What's new** window shows what changed.
@@ -164,6 +164,8 @@ Roblox keeps one graphics settings file for all clients, so Reprole sets low gra
 | Close all Roblox | Closes every running Roblox client. |
 | Activity log | Shows what happened and when: launches, crashes, disconnects, relaunches, expired logins and errors. Also saved to `%APPDATA%\Reprole\activity.log`. |
 | Settings | Everything you can change, in tabs: Appearance, Launching, Windows, Anti-AFK, Performance, Notifications, Updates, Security and Backup. It reopens on the tab you last used. |
+
+**Glass theme:** Settings → Appearance → Theme → **Glass (Windows 11)** makes Reprole's windows see-through and frosted, so your desktop shows through blurred. Light or dark follows your Windows setting. Menus and drop-downs stay solid so they're easy to read. It needs Windows 11; on Windows 10 Reprole keeps the normal look.
 
 Right-click an account for more: **Log in again** (when its login has expired), copy username, open profile, move up or down.
 Double-clicking an account whose login has expired offers to log in again. The username is filled in for you.
